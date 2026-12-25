@@ -1,0 +1,48 @@
+# Installs both panels for the current Windows user. No administrator rights needed. Safe to run again to update.
+$ErrorActionPreference = 'Stop'
+$from = $PSScriptRoot
+$to = Join-Path $env:APPDATA 'Adobe\CEP\extensions\com.captionpanel'
+
+function Find-Tool($name, $package) {
+    $cmd = Get-Command "$name.exe" -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+    if (-not $cmd) {
+        Write-Host "Installing $name (free) ..."
+        winget install --id $package --exact --accept-source-agreements --accept-package-agreements | Out-Host
+        $env:Path = [Environment]::GetEnvironmentVariable('Path', 'User') + ';' + [Environment]::GetEnvironmentVariable('Path', 'Machine')
+        $cmd = Get-Command "$name.exe" -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+    }
+    if (-not $cmd) { throw "$name could not be installed. Install it yourself with:  winget install $package  then run Install.bat again." }
+    $cmd.Source
+}
+
+Write-Host '1 of 4  Helper tools'
+$tools = @{ ffmpeg = Find-Tool 'ffmpeg' 'Gyan.FFmpeg'; uv = Find-Tool 'uv' 'astral-sh.uv' }
+
+Write-Host '2 of 4  Panels'
+if (Test-Path $to) { Remove-Item $to -Recurse -Force }
+New-Item -ItemType Directory -Force $to | Out-Null
+foreach ($item in 'CSXS', 'fonts', 'sounds') { Copy-Item (Join-Path $from $item) $to -Recurse }
+Get-ChildItem $from -File | Where-Object { $_.Extension -in '.html', '.css', '.js', '.jsx', '.py' } | Copy-Item -Destination $to
+# no byte order mark, so the panel can read it as JSON
+[IO.File]::WriteAllText((Join-Path $to 'config.json'), ($tools | ConvertTo-Json), (New-Object Text.UTF8Encoding $false))
+
+Write-Host '3 of 4  Fonts'
+$fontDir = Join-Path $env:LOCALAPPDATA 'Microsoft\Windows\Fonts'
+$fontKey = 'HKCU:\Software\Microsoft\Windows NT\CurrentVersion\Fonts'
+New-Item -ItemType Directory -Force $fontDir | Out-Null
+if (-not (Test-Path $fontKey)) { New-Item -Path $fontKey -Force | Out-Null }
+foreach ($font in Get-ChildItem (Join-Path $from 'fonts') -Filter *.ttf) {
+    $file = Join-Path $fontDir $font.Name
+    if (-not (Test-Path $file)) { Copy-Item $font.FullName $file }
+    New-ItemProperty -Path $fontKey -Name "$($font.BaseName) (TrueType)" -Value $file -PropertyType String -Force | Out-Null
+}
+
+Write-Host '4 of 4  Letting the Adobe apps load panels that did not come from the Adobe store'
+foreach ($version in 11..13) {
+    $key = "HKCU:\Software\Adobe\CSXS.$version"
+    if (-not (Test-Path $key)) { New-Item -Path $key -Force | Out-Null }
+    New-ItemProperty -Path $key -Name PlayerDebugMode -Value '1' -PropertyType String -Force | Out-Null
+}
+
+Write-Host ''
+Write-Host 'Done. Restart Premiere Pro and After Effects, then open Window > Extensions.' -ForegroundColor Green

@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>Auto Edit</title>
+<link rel="stylesheet" href="panel.css">
+<body>
+<header>
+  <button id="pick">Add clips</button>
+  <button id="mine">Use my timeline</button>
+  <button id="song">Add song</button>
+  <span id="have"></span>
+</header>
+<p id="status" role="status" hidden><span></span><progress max="1"></progress><button id="cancel">Cancel</button></p>
+<main>
+  <section id="stage" aria-label="Preview">
+    <canvas id="preview" width="360" height="640" aria-label="Template preview"></canvas>
+    <video id="result" controls loop hidden aria-label="Your finished edit"></video>
+    <p id="about"></p>
+  </section>
+  <section id="work">
+    <div role="region" aria-label="Templates" class="pane">
+      <ul id="clips" hidden aria-label="Your clips"></ul>
+      <details class="script talk"><summary>Use my own script</summary>
+        <label for="script">Paste what is said, in the same order as your clips. The captions use your exact words, and the pauses are cut out.</label>
+        <textarea id="script" rows="6"></textarea>
+      </details>
+      <div id="cats" class="cats" role="group" aria-label="Filter templates"></div>
+      <div id="wall"></div>
+    </div>
+  </section>
+</main>
+<footer id="options">
+  <label>Title <input type="text" id="title" maxlength="60" placeholder="Optional"></label>
+  <label>Length <select id="length"><option value="10">10 s</option><option value="15" selected>15 s</option><option value="20">20 s</option><option value="30">30 s</option><option value="60">60 s</option><option value="3600" class="talk">Whole talk</option></select></label>
+  <label>Shape <select id="shape"><option value="1080x1920">Reel 9:16</option><option value="1080x1350">Post 4:5</option><option value="1920x1080">Wide 16:9</option></select></label>
+  <label class="talk">Spoken language <select id="language"><option value="auto">Detect</option><option value="ne">Nepali</option><option value="hi">Hindi</option><option value="en">English</option></select></label>
+  <label class="talk">Accuracy <select id="model"><option value="large-v3-turbo">Best, use for Nepali (1.6 GB, once)</option><option value="medium">Good (1.5 GB, once)</option><option value="small">Fast, English only (0.5 GB, once)</option><option value="none">Do not listen, use my script and the pauses</option></select></label>
+  <label class="talk">Captions <select id="depth"><option value="">In front</option><option value="key">Key word behind the person</option><option value="all">All words behind the person</option></select></label>
+  <button id="again" hidden>Try another cut</button>
+  <button id="make" class="main">Make my edit</button>
+  <button id="add" class="main" hidden>Put on timeline</button>
+</footer>
+<script src="captions.js"></script>
+<script src="script.js"></script>
+<script src="styles.js"></script>
+<script src="render.js"></script>
+<script src="common.js"></script>
+<script src="transitions.js"></script>
+<script src="scenes.js"></script>
+<script src="effects-list.js"></script>
+<script src="wall.js"></script>
+<script src="grade-core.js"></script>
+<script src="media.js"></script>
+<script src="auto-core.js"></script>
+<script src="auto.js"></script>
+</body>
+</html>

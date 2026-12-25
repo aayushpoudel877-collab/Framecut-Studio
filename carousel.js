@@ -1,0 +1,80 @@
+const T = Carousel.TEMPLATES, still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+let now = 0, from = performance.now(), wide = false, photos = [], o = Carousel.start(T[0]);
+// One drawing surface for everything on screen, another for the finished clip
+const small = document.createElement('canvas'), eye = Carousel.view(small);
+const NAMES = ['speed', 'zoom', 'tilt', 'spin', 'corner', 'blur'];
+Carousel.MATERIALS.forEach((m, i) => $('kind').add(new Option(m, i)));
+
+function show(g, W, H, t, sec, opts) {
+  if (small.width !== W || small.height !== H) { small.width = W; small.height = H; }
+  eye.draw(t, sec, opts);
+  if ($('behind').value) { g.fillStyle = backdrop(g, W, H); g.fillRect(0, 0, W, H); } else { g.fillStyle = '#3a3a3a'; g.fillRect(0, 0, W, H); g.fillStyle = '#444444'; for (let y = 0; y < H; y += 20) for (let x = (y / 20 % 2) * 20; x < W; x += 40) g.fillRect(x, y, 20, 20); }
+  g.drawImage(small, 0, 0);
+}
+function backdrop(g, W, H) { const f = g.createRadialGradient(W / 2, H * 0.42, 0, W / 2, H / 2, Math.hypot(W, H) * 0.6), c = $('a').value, up = [1, 3, 5].map(i => Math.min(255, parseInt(c.slice(i, i + 2), 16) + 46)); f.addColorStop(0, `rgb(${up})`); f.addColorStop(1, c); return f; }
+
+const tiles = wall(T.map(t => t.name), (i, g, W, H, sec) => { if (!eye.count) for (let k = 0; k < 7; k++) eye.photo(k, Carousel.sample(k)); show(g, W, H, T[i], sec === null ? 0.9 : sec, Object.assign(Carousel.start(T[i]), { kind: 0 })); }, choose);
+filter($('cats'), new Set(T.map(t => t.cat)), n => tiles.forEach((b, i) => { b.hidden = n !== 'All' && T[i].cat !== n; }));
+function choose(i) { // a new layout keeps the card look
+  now = i; const keep = { shape: o.shape, corner: o.corner, kind: o.kind, mirror: o.mirror, blur: o.blur }; o = Object.assign(Carousel.start(T[i]), keep);
+  tiles.forEach((b, k) => b.setAttribute('aria-pressed', k === i)); NAMES.forEach(n => { $(n).value = o[n]; }); $('stop').checked = o.stop; $('where').textContent = T[i].name; from = performance.now();
+}
+NAMES.forEach(n => { $(n).oninput = () => { o[n] = +$(n).value; }; });
+$('kind').onchange = () => { o.kind = +$('kind').value; }; $('shape').onchange = () => { o.shape = +$('shape').value; }; $('stop').onchange = () => { o.stop = $('stop').checked; }; $('mirror').onchange = () => { o.mirror = $('mirror').checked; };
+$('behind').onchange = () => { $('a').hidden = !$('behind').value; };
+$('length').oninput = () => { $('seconds').textContent = $('length').value + ' s'; }; $('length').oninput();
+$('wide').onclick = () => { wide = !wide; $('wide').setAttribute('aria-pressed', wide); $('preview').width = wide ? 960 : 540; $('preview').height = wide ? 540 : 960; };
+
+// ---------- photos and videos ----------
+const isPhoto = f => /\.(jpe?g|png|webp|heic|bmp|gif)$/i.test(f);
+const load = file => new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => no(new Error('Could not open ' + path.basename(file))); i.src = 'file:///' + encodeURI(file.replace(/\\/g, '/')).replace(/#/g, '%23').replace(/\?/g, '%3F'); });
+const folder = path.join(TMP, 'carousel');
+// ffmpeg opens every format and turns phone photos the right way up. frames: how many to keep, at the timeline's speed
+async function decode(file, name, rate, seconds, side) {
+  const dir = path.join(folder, name); fs.rmSync(dir, { recursive: true, force: true }); fs.mkdirSync(dir, { recursive: true });
+  const hdr = isPhoto(file) ? '' : (await facts(file)).hdr;
+  await run(tools.ffmpeg, ['-v', 'error', '-y', ...(seconds ? ['-t', String(seconds)] : []), '-i', file, '-vf', `${hdr}${seconds ? `fps=${rate},` : ''}scale=${side}:${side}:force_original_aspect_ratio=decrease:force_divisible_by=2`, ...(seconds ? [] : ['-frames:v', '1']), '-q:v', '3', path.join(dir, '%05d.jpg')]);
+  return fs.readdirSync(dir).filter(f => f.endsWith('.jpg')).sort().map(f => path.join(dir, f));
+}
+async function refresh() {
+  eye.clear();
+  for (let i = 0; i < (photos.length || 7); i++) eye.photo(i, photos.length ? photos[i].img : Carousel.sample(i));
+  $('have').textContent = photos.length ? `${photos.length} chosen` : 'Coloured cards show until you choose'; $('clear').hidden = !photos.length;
+  $('clips').textContent = '';
+  photos.forEach((p, i) => {
+    const li = document.createElement('li'), s = document.createElement('span'), box = document.createElement('div'); s.textContent = path.basename(p.file);
+    [['Earlier', () => { photos.splice(i - 1, 0, photos.splice(i, 1)[0]); }, i === 0], ['Remove', () => { photos.splice(i, 1); }]].forEach(([n, f, off]) => { const b = document.createElement('button'); b.textContent = n; b.disabled = !!off; b.setAttribute('aria-label', `${n}: ${path.basename(p.file)}`); b.onclick = () => { f(); refresh(); }; box.append(b); });
+    li.append(s, box); $('clips').append(li);
+  });
+}
+$('choose').onclick = () => busy(async () => {
+  const got = await ask('Choose photos and videos', 'Photos and videos:*.jpg;*.jpeg;*.png;*.webp;*.heic;*.mp4;*.mov;*.m4v;*.mkv;*.webm,All files:*.*', true);
+  if (photos.length + got.length > 50) throw new Error('A carousel holds up to 50 photos and videos.');
+  for (let i = 0; i < got.length; i++) { say('Opening ' + path.basename(got[i]), i / got.length); photos.push({ file: got[i], img: await load((await decode(got[i], 'look', 0, 0, 720))[0]) }); }
+  say(''); await refresh();
+});
+$('clear').onclick = () => { photos = []; refresh(); };
+
+$('add').onclick = () => busy(async () => {
+  if (!photos.length) throw new Error('Choose your photos or videos first.');
+  say('Reading the timeline', null);
+  const t = T[now], opts = Object.assign({}, o), info = await readTimeline(), [head] = (await host('cpAt()')).split('\t').map(Number), first = Math.round(head * info.fps), n = Math.round(+$('length').value * info.fps), solid = !!$('behind').value;
+  const cv = document.createElement('canvas'), big = Carousel.view(cv), clips = []; cv.width = info.W; cv.height = info.H;
+  const side = photos.length > 12 ? 1080 : 1440;
+  try {
+    for (let i = 0; i < photos.length; i++) {
+      say('Preparing ' + path.basename(photos[i].file), i / photos.length); const video = !isPhoto(photos[i].file), list = await decode(photos[i].file, String(i), info.rate, video ? n / info.fps : 0, video ? 960 : side);
+      if (!list.length) throw new Error('Could not open ' + path.basename(photos[i].file)); big.photo(i, await load(list[0])); if (list.length > 1) clips.push([i, list]);
+    }
+    const file = path.join(outFolder(info, 'Carousels'), stampName(t.name) + '.mov');
+    await writeClip(info, file, 0, n, async (g, f) => {
+      if (f) await Promise.all(clips.map(async ([i, list]) => big.photo(i, await load(list[f % list.length])))); // short videos start again
+      big.draw(t, f / info.fps, opts); g.clearRect(0, 0, info.W, info.H); if (solid) { g.fillStyle = backdrop(g, info.W, info.H); g.fillRect(0, 0, info.W, info.H); } g.drawImage(cv, 0, 0);
+    }, 'Drawing the carousel', solid);
+    await files([[file, first / info.fps, n / info.fps, 'video']]);
+    say(`${t.name} added on the top track.`);
+  } finally { fs.rmSync(folder, { recursive: true, force: true }); cv.width = cv.height = 1; }
+});
+
+function frame(ms) { const cv = $('preview'); if (!document.hidden) { show(cv.getContext('2d'), cv.width, cv.height, T[now], still ? 0.9 : (ms - from) / 1000, o); animateHover(ms); } requestAnimationFrame(frame); }
+choose(0); refresh(); requestAnimationFrame(frame);

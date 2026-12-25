@@ -1,0 +1,25 @@
+<!doctype html><meta charset="utf-8"><base href="../"><body style="margin:0;background:#222">
+<script src="transitions.js"></script><script src="scenes.js"></script>
+<script>
+// Every transition at seven moments. Also checks: moves leave no empty edge, full covers hide the cut.
+const T = Transitions.TRANSITIONS, W = 108, H = 192, ps = [0.12, 0.28, 0.42, 0.5, 0.58, 0.72, 0.88], per = 3;
+const c = document.createElement('canvas'), bw = ps.length * (W + 2) + 14; c.width = bw * per; c.height = Math.ceil(T.length / per) * (H + 24);
+const g = c.getContext('2d'); g.fillStyle = '#222'; g.fillRect(0, 0, c.width, c.height); window.bad = [];
+const seeThrough = new Set(['Glitch']);
+T.forEach((t, i) => {
+  const x = (i % per) * bw, y = Math.floor(i / per) * (H + 24);
+  g.fillStyle = '#fff'; g.font = '14px sans-serif'; g.fillText(t.name, x + 4, y + 16);
+  ps.forEach((p, k) => { const o = document.createElement('canvas'); o.width = W; o.height = H; Scenes.show(o.getContext('2d'), W, H, t, p); g.drawImage(o, x + k * (W + 2), y + 22); });
+  if (t.move) for (const [w, h] of [[1080, 1920], [1920, 1080], [1080, 1080]]) for (let p = 0; p <= 1; p += 1 / 60) {
+    const m = Transitions.moveAt(t, p, w, h), r = -m.r * Math.PI / 180;
+    for (const [u, v] of [[0, 0], [w, 0], [0, h], [w, h]]) { const dx = u - w * (0.5 + m.x), dy = v - h * (0.5 + m.y), X = (dx * Math.cos(r) - dy * Math.sin(r)) / m.s, Y = (dx * Math.sin(r) + dy * Math.cos(r)) / m.s; if (Math.abs(X) > w / 2 + 0.5 || Math.abs(Y) > h / 2 + 0.5) { bad.push(t.name + ' shows an edge at ' + p.toFixed(2)); p = 2; break; } }
+  }
+  if (t.cover) for (const [p, want] of [[0.5, 255], [0, 0], [1, 0]]) {
+    const o = document.createElement('canvas'); o.width = 270; o.height = 480; const q = o.getContext('2d');
+    t.cover({ g: q, W: 270, H: 480, p, a: t.a, b: t.b }); const d = q.getImageData(0, 0, 270, 480).data; let off = 0;
+    for (let j = 3; j < d.length; j += 4) if (Math.abs(d[j] - want) > 12) off++;
+    if (off / (270 * 480) > 0.002 && !(want && seeThrough.has(t.name))) bad.push(`${t.name}: ${(off / 1296).toFixed(1)}% wrong at p=${p}`);
+  }
+});
+document.body.append(c); window.png = c.toDataURL('image/png'); document.title = 'done';
+</script>

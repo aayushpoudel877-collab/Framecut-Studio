@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>3D Carousel</title>
+<link rel="stylesheet" href="panel.css">
+<body>
+<header>
+  <button id="choose" class="main">Choose photos and videos</button>
+  <span id="have"></span>
+  <button id="clear" hidden>Clear all</button>
+</header>
+<p id="status" role="status" hidden><span></span><progress max="1"></progress><button id="cancel">Cancel</button></p>
+<main>
+  <section id="stage" aria-label="Preview">
+    <canvas id="preview" width="540" height="960" aria-label="Carousel preview"></canvas>
+    <div class="transport">
+      <button id="wide" aria-pressed="false">Wide</button>
+      <output id="where"></output>
+    </div>
+  </section>
+  <section id="work">
+    <div role="region" aria-label="Carousels" class="pane">
+      <ul id="clips"></ul>
+      <div id="cats" class="cats" role="group" aria-label="Filter carousels"></div>
+      <div id="wall"></div>
+    </div>
+  </section>
+</main>
+<footer id="options">
+  <label>Length <input type="range" id="length" min="2" max="30" step="0.5" value="8"><output id="seconds"></output></label>
+  <label>Speed <input type="range" id="speed" min="-2" max="2" step="0.05"></label>
+  <label>Zoom <input type="range" id="zoom" min="0.4" max="2.5" step="0.05"></label>
+  <label>Tilt <input type="range" id="tilt" min="-60" max="60" step="1"></label>
+  <label>Turn <input type="range" id="spin" min="-80" max="80" step="1"></label>
+  <label>Corners <input type="range" id="corner" min="0" max="1" step="0.02"></label>
+  <label>Focus blur <input type="range" id="blur" min="0" max="2" step="0.1"></label>
+  <label>Cards <select id="kind"></select></label>
+  <label>Shape <select id="shape"><option value="0.75">Portrait 3:4</option><option value="0.5625">Tall 9:16</option><option value="1">Square</option><option value="1.3333">Wide 4:3</option><option value="1.7778">Wide 16:9</option></select></label>
+  <label><input type="checkbox" id="stop"> Stop on each card</label>
+  <label><input type="checkbox" id="mirror"> Floor reflection</label>
+  <label>Behind <select id="behind"><option value="">See-through</option><option value="colour">Colour</option></select><input type="color" id="a" value="#101a2c" aria-label="Background colour" hidden></label>
+  <button id="add" class="main">Add at playhead</button>
+</footer>
+<script src="common.js"></script>
+<script src="media.js"></script>
+<script src="carousel-core.js"></script>
+<script src="wall.js"></script>
+<script src="carousel.js"></script>
+</body>
+</html>

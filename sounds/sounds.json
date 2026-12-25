@@ -1,0 +1,762 @@
+[
+{
+"file": "click-01.wav",
+"cat": "click",
+"name": "Click 1",
+"hint": "",
+"length": 0.12,
+"peak": 0.02
+},
+{
+"file": "click-02.wav",
+"cat": "click",
+"name": "Click 2",
+"hint": "",
+"length": 0.09,
+"peak": 0.02
+},
+{
+"file": "click-03.wav",
+"cat": "click",
+"name": "Click 3",
+"hint": "select",
+"length": 0.04,
+"peak": 0.01
+},
+{
+"file": "click-04.wav",
+"cat": "click",
+"name": "Click 4",
+"hint": "select",
+"length": 0.04,
+"peak": 0.01
+},
+{
+"file": "click-05.wav",
+"cat": "click",
+"name": "Click 5",
+"hint": "select",
+"length": 0.2,
+"peak": 0.02
+},
+{
+"file": "click-06.wav",
+"cat": "click",
+"name": "Click 6",
+"hint": "tick",
+"length": 0.01,
+"peak": 0.0
+},
+{
+"file": "click-07.wav",
+"cat": "click",
+"name": "Click 7",
+"hint": "toggle",
+"length": 0.1,
+"peak": 0.02
+},
+{
+"file": "click-08.wav",
+"cat": "click",
+"name": "Click 8",
+"hint": "toggle",
+"length": 0.09,
+"peak": 0.02
+},
+{
+"file": "ding-01.wav",
+"cat": "ding",
+"name": "Ding 1",
+"hint": "triangle open",
+"length": 3.54,
+"peak": 0.02
+},
+{
+"file": "ding-02.wav",
+"cat": "ding",
+"name": "Ding 2",
+"hint": "soft notifications bell ding",
+"length": 0.69,
+"peak": 0.14
+},
+{
+"file": "ding-03.wav",
+"cat": "ding",
+"name": "Ding 3",
+"hint": "lil pip",
+"length": 0.08,
+"peak": 0.02
+},
+{
+"file": "ding-04.wav",
+"cat": "ding",
+"name": "Ding 4",
+"hint": "bong",
+"length": 0.12,
+"peak": 0.02
+},
+{
+"file": "ding-05.wav",
+"cat": "ding",
+"name": "Ding 5",
+"hint": "confirmation",
+"length": 0.28,
+"peak": 0.02
+},
+{
+"file": "ding-06.wav",
+"cat": "ding",
+"name": "Ding 6",
+"hint": "confirmation",
+"length": 0.54,
+"peak": 0.02
+},
+{
+"file": "ding-07.wav",
+"cat": "ding",
+"name": "Ding 7",
+"hint": "confirmation",
+"length": 0.31,
+"peak": 0.02
+},
+{
+"file": "ding-08.wav",
+"cat": "ding",
+"name": "Ding 8",
+"hint": "glass",
+"length": 0.27,
+"peak": 0.02
+},
+{
+"file": "ding-09.wav",
+"cat": "ding",
+"name": "Ding 9",
+"hint": "glass",
+"length": 0.14,
+"peak": 0.02
+},
+{
+"file": "glitch-01.wav",
+"cat": "glitch",
+"name": "Glitch 1",
+"hint": "touchs",
+"length": 3.99,
+"peak": 2.95
+},
+{
+"file": "glitch-02.wav",
+"cat": "glitch",
+"name": "Glitch 2",
+"hint": "vhs rewind forward and eject",
+"length": 3.98,
+"peak": 1.14
+},
+{
+"file": "glitch-03.wav",
+"cat": "glitch",
+"name": "Glitch 3",
+"hint": "fast forward",
+"length": 3.99,
+"peak": 0.68
+},
+{
+"file": "glitch-04.wav",
+"cat": "glitch",
+"name": "Glitch 4",
+"hint": "",
+"length": 0.02,
+"peak": 0.0
+},
+{
+"file": "glitch-05.wav",
+"cat": "glitch",
+"name": "Glitch 5",
+"hint": "computernoise",
+"length": 4.0,
+"peak": 0.62
+},
+{
+"file": "glitch-06.wav",
+"cat": "glitch",
+"name": "Glitch 6",
+"hint": "computernoise",
+"length": 4.0,
+"peak": 2.24
+},
+{
+"file": "glitch-07.wav",
+"cat": "glitch",
+"name": "Glitch 7",
+"hint": "computernoise",
+"length": 4.0,
+"peak": 2.29
+},
+{
+"file": "impact-01.wav",
+"cat": "impact",
+"name": "Impact 1",
+"hint": "cinematic impact",
+"length": 4.0,
+"peak": 1.31
+},
+{
+"file": "impact-02.wav",
+"cat": "impact",
+"name": "Impact 2",
+"hint": "dramatic hit",
+"length": 3.98,
+"peak": 0.1
+},
+{
+"file": "impact-03.wav",
+"cat": "impact",
+"name": "Impact 3",
+"hint": "big film hit",
+"length": 4.0,
+"peak": 1.63
+},
+{
+"file": "impact-04.wav",
+"cat": "impact",
+"name": "Impact 4",
+"hint": "",
+"length": 0.75,
+"peak": 0.03
+},
+{
+"file": "impact-05.wav",
+"cat": "impact",
+"name": "Impact 5",
+"hint": "",
+"length": 0.26,
+"peak": 0.02
+},
+{
+"file": "impact-06.wav",
+"cat": "impact",
+"name": "Impact 6",
+"hint": "impactpunch heavy",
+"length": 0.55,
+"peak": 0.04
+},
+{
+"file": "impact-07.wav",
+"cat": "impact",
+"name": "Impact 7",
+"hint": "impactpunch heavy",
+"length": 0.44,
+"peak": 0.03
+},
+{
+"file": "impact-08.wav",
+"cat": "impact",
+"name": "Impact 8",
+"hint": "impactsoft heavy",
+"length": 0.53,
+"peak": 0.02
+},
+{
+"file": "impact-09.wav",
+"cat": "impact",
+"name": "Impact 9",
+"hint": "impactsoft heavy",
+"length": 0.57,
+"peak": 0.02
+},
+{
+"file": "impact-10.wav",
+"cat": "impact",
+"name": "Impact 10",
+"hint": "lowfrequency explosion",
+"length": 1.99,
+"peak": 0.22
+},
+{
+"file": "impact-11.wav",
+"cat": "impact",
+"name": "Impact 11",
+"hint": "lowfrequency explosion",
+"length": 0.99,
+"peak": 0.09
+},
+{
+"file": "click-09.wav",
+"cat": "click",
+"name": "Click 9",
+"hint": "",
+"length": 0.09,
+"peak": 0.02
+},
+{
+"file": "impact-12.wav",
+"cat": "impact",
+"name": "Impact 12",
+"hint": "",
+"length": 0.27,
+"peak": 0.06
+},
+{
+"file": "pop-01.wav",
+"cat": "pop",
+"name": "Pop 1",
+"hint": "",
+"length": 0.11,
+"peak": 0.02
+},
+{
+"file": "riser-01.wav",
+"cat": "riser",
+"name": "Riser 1",
+"hint": "",
+"length": 2.01,
+"peak": 1.93
+},
+{
+"file": "tick-01.wav",
+"cat": "tick",
+"name": "Tick 1",
+"hint": "",
+"length": 0.02,
+"peak": 0.0
+},
+{
+"file": "whoosh-01.wav",
+"cat": "whoosh",
+"name": "Whoosh 1",
+"hint": "",
+"length": 0.42,
+"peak": 0.06
+},
+{
+"file": "pop-02.wav",
+"cat": "pop",
+"name": "Pop 2",
+"hint": "mouth pop",
+"length": 0.26,
+"peak": 0.02
+},
+{
+"file": "pop-03.wav",
+"cat": "pop",
+"name": "Pop 3",
+"hint": "plop",
+"length": 0.24,
+"peak": 0.02
+},
+{
+"file": "pop-04.wav",
+"cat": "pop",
+"name": "Pop 4",
+"hint": "ui button click",
+"length": 0.1,
+"peak": 0.02
+},
+{
+"file": "pop-05.wav",
+"cat": "pop",
+"name": "Pop 5",
+"hint": "user interface menu sounds",
+"length": 3.79,
+"peak": 1.27
+},
+{
+"file": "pop-06.wav",
+"cat": "pop",
+"name": "Pop 6",
+"hint": "pop in sfx",
+"length": 0.21,
+"peak": 0.07
+},
+{
+"file": "pop-07.wav",
+"cat": "pop",
+"name": "Pop 7",
+"hint": "",
+"length": 0.19,
+"peak": 0.02
+},
+{
+"file": "pop-08.wav",
+"cat": "pop",
+"name": "Pop 8",
+"hint": "",
+"length": 0.08,
+"peak": 0.02
+},
+{
+"file": "pop-09.wav",
+"cat": "pop",
+"name": "Pop 9",
+"hint": "",
+"length": 0.09,
+"peak": 0.02
+},
+{
+"file": "pop-10.wav",
+"cat": "pop",
+"name": "Pop 10",
+"hint": "drop",
+"length": 0.11,
+"peak": 0.02
+},
+{
+"file": "pop-11.wav",
+"cat": "pop",
+"name": "Pop 11",
+"hint": "drop",
+"length": 0.19,
+"peak": 0.02
+},
+{
+"file": "pop-12.wav",
+"cat": "pop",
+"name": "Pop 12",
+"hint": "drop",
+"length": 0.19,
+"peak": 0.02
+},
+{
+"file": "pop-13.wav",
+"cat": "pop",
+"name": "Pop 13",
+"hint": "maximize",
+"length": 0.25,
+"peak": 0.12
+},
+{
+"file": "pop-14.wav",
+"cat": "pop",
+"name": "Pop 14",
+"hint": "maximize",
+"length": 0.26,
+"peak": 0.12
+},
+{
+"file": "pop-15.wav",
+"cat": "pop",
+"name": "Pop 15",
+"hint": "pluck",
+"length": 0.1,
+"peak": 0.02
+},
+{
+"file": "pop-16.wav",
+"cat": "pop",
+"name": "Pop 16",
+"hint": "pluck",
+"length": 0.11,
+"peak": 0.02
+},
+{
+"file": "riser-02.wav",
+"cat": "riser",
+"name": "Riser 2",
+"hint": "rewind",
+"length": 6.0,
+"peak": 4.98
+},
+{
+"file": "riser-03.wav",
+"cat": "riser",
+"name": "Riser 3",
+"hint": "scary hits risers",
+"length": 5.98,
+"peak": 3.23
+},
+{
+"file": "riser-04.wav",
+"cat": "riser",
+"name": "Riser 4",
+"hint": "scary hits risers",
+"length": 5.97,
+"peak": 2.88
+},
+{
+"file": "riser-05.wav",
+"cat": "riser",
+"name": "Riser 5",
+"hint": "echo chromatic riser",
+"length": 5.96,
+"peak": 4.26
+},
+{
+"file": "riser-06.wav",
+"cat": "riser",
+"name": "Riser 6",
+"hint": "riser sound effect short",
+"length": 2.46,
+"peak": 1.93
+},
+{
+"file": "riser-07.wav",
+"cat": "riser",
+"name": "Riser 7",
+"hint": "",
+"length": 2.02,
+"peak": 1.03
+},
+{
+"file": "riser-08.wav",
+"cat": "riser",
+"name": "Riser 8",
+"hint": "phaserup1",
+"length": 0.41,
+"peak": 0.07
+},
+{
+"file": "riser-09.wav",
+"cat": "riser",
+"name": "Riser 9",
+"hint": "phaserup2",
+"length": 0.34,
+"peak": 0.02
+},
+{
+"file": "riser-10.wav",
+"cat": "riser",
+"name": "Riser 10",
+"hint": "phaserup3",
+"length": 0.38,
+"peak": 0.04
+},
+{
+"file": "riser-11.wav",
+"cat": "riser",
+"name": "Riser 11",
+"hint": "powerup1",
+"length": 0.95,
+"peak": 0.02
+},
+{
+"file": "riser-12.wav",
+"cat": "riser",
+"name": "Riser 12",
+"hint": "powerup2",
+"length": 0.18,
+"peak": 0.09
+},
+{
+"file": "riser-13.wav",
+"cat": "riser",
+"name": "Riser 13",
+"hint": "powerup3",
+"length": 0.86,
+"peak": 0.09
+},
+{
+"file": "tick-02.wav",
+"cat": "tick",
+"name": "Tick 2",
+"hint": "",
+"length": 0.07,
+"peak": 0.04
+},
+{
+"file": "tick-03.wav",
+"cat": "tick",
+"name": "Tick 3",
+"hint": "",
+"length": 0.07,
+"peak": 0.02
+},
+{
+"file": "tick-04.wav",
+"cat": "tick",
+"name": "Tick 4",
+"hint": "",
+"length": 0.02,
+"peak": 0.0
+},
+{
+"file": "transition-01.wav",
+"cat": "transition",
+"name": "Swipe 1",
+"hint": "woosh",
+"length": 1.5,
+"peak": 0.81
+},
+{
+"file": "transition-02.wav",
+"cat": "transition",
+"name": "Swipe 2",
+"hint": "swipe",
+"length": 0.84,
+"peak": 0.13
+},
+{
+"file": "transition-03.wav",
+"cat": "transition",
+"name": "Swipe 3",
+"hint": "swoosh v2",
+"length": 0.3,
+"peak": 0.12
+},
+{
+"file": "transition-04.wav",
+"cat": "transition",
+"name": "Swipe 4",
+"hint": "broomstick whoosh quiet",
+"length": 0.36,
+"peak": 0.04
+},
+{
+"file": "transition-05.wav",
+"cat": "transition",
+"name": "Swipe 5",
+"hint": "swipe various",
+"length": 3.67,
+"peak": 1.26
+},
+{
+"file": "transition-06.wav",
+"cat": "transition",
+"name": "Swipe 6",
+"hint": "cyberpunk glitch hologram",
+"length": 1.8,
+"peak": 1.37
+},
+{
+"file": "transition-07.wav",
+"cat": "transition",
+"name": "Swipe 7",
+"hint": "maximize",
+"length": 0.5,
+"peak": 0.34
+},
+{
+"file": "transition-08.wav",
+"cat": "transition",
+"name": "Swipe 8",
+"hint": "maximize",
+"length": 0.37,
+"peak": 0.06
+},
+{
+"file": "transition-09.wav",
+"cat": "transition",
+"name": "Swipe 9",
+"hint": "minimize",
+"length": 0.25,
+"peak": 0.12
+},
+{
+"file": "transition-10.wav",
+"cat": "transition",
+"name": "Swipe 10",
+"hint": "minimize",
+"length": 0.25,
+"peak": 0.13
+},
+{
+"file": "transition-11.wav",
+"cat": "transition",
+"name": "Swipe 11",
+"hint": "scroll",
+"length": 0.96,
+"peak": 0.54
+},
+{
+"file": "transition-12.wav",
+"cat": "transition",
+"name": "Swipe 12",
+"hint": "scroll",
+"length": 1.0,
+"peak": 0.32
+},
+{
+"file": "typing-01.wav",
+"cat": "typing",
+"name": "Typing 1",
+"hint": "",
+"length": 3.99,
+"peak": 2.08
+},
+{
+"file": "typing-02.wav",
+"cat": "typing",
+"name": "Typing 2",
+"hint": "digital typing",
+"length": 1.0,
+"peak": 0.36
+},
+{
+"file": "typing-03.wav",
+"cat": "typing",
+"name": "Typing 3",
+"hint": "keyboard typing",
+"length": 3.8,
+"peak": 3.02
+},
+{
+"file": "typing-04.wav",
+"cat": "typing",
+"name": "Typing 4",
+"hint": "data reveal sound",
+"length": 2.03,
+"peak": 0.81
+},
+{
+"file": "typing-05.wav",
+"cat": "typing",
+"name": "Typing 5",
+"hint": "keyboard typing",
+"length": 3.99,
+"peak": 2.05
+},
+{
+"file": "whoosh-02.wav",
+"cat": "whoosh",
+"name": "Whoosh 2",
+"hint": "fast simple chop",
+"length": 0.48,
+"peak": 0.09
+},
+{
+"file": "whoosh-03.wav",
+"cat": "whoosh",
+"name": "Whoosh 3",
+"hint": "swoosh",
+"length": 2.14,
+"peak": 0.91
+},
+{
+"file": "whoosh-04.wav",
+"cat": "whoosh",
+"name": "Whoosh 4",
+"hint": "swoosh",
+"length": 4.0,
+"peak": 3.69
+},
+{
+"file": "whoosh-05.wav",
+"cat": "whoosh",
+"name": "Whoosh 5",
+"hint": "quick woosh",
+"length": 0.28,
+"peak": 0.03
+},
+{
+"file": "whoosh-06.wav",
+"cat": "whoosh",
+"name": "Whoosh 6",
+"hint": "",
+"length": 0.17,
+"peak": 0.03
+},
+{
+"file": "whoosh-07.wav",
+"cat": "whoosh",
+"name": "Whoosh 7",
+"hint": "",
+"length": 0.59,
+"peak": 0.03
+},
+{
+"file": "whoosh-08.wav",
+"cat": "whoosh",
+"name": "Whoosh 8",
+"hint": "",
+"length": 0.4,
+"peak": 0.1
+}
+]

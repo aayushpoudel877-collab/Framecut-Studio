@@ -1,0 +1,27 @@
+<!doctype html><meta charset="utf-8"><base href="../">
+<body style="margin:0;background:#3a3f46;color:#ccc;font:13px sans-serif">
+<script src="captions.js"></script><script src="styles.js"></script><script src="render.js"></script>
+<script>
+// Every preset, one still each. ?np for Nepali, ?t=0.12 for mid-motion.
+(async () => {
+  await Render.loadFonts();
+  const q = new URLSearchParams(location.search), np = q.has('np'), t = +(q.get('t') || 1.5);
+  const text = np ? ['यो', 'क्षेत्रमा', 'ज्ञान'] : ['make', 'your', 'captions', 'pop'];
+  const c = document.createElement('canvas'), cw = 420, ch = 260, cols = 6;
+  c.width = cw * cols; c.height = ch * Math.ceil(Styles.PRESETS.length / cols);
+  const g = c.getContext('2d'); g.fillStyle = '#4a4f58'; g.fillRect(0, 0, c.width, c.height);
+  window.bad = [];
+  Styles.PRESETS.forEach((p, i) => {
+    const words = text.map((w, k) => ({ t: w, s: t > 1 ? k * 0.2 : k * 0.02, e: t > 1 ? k * 0.2 + 0.2 : k * 0.02 + 0.02 }));
+    const W = 1080, H = 670, st = Object.assign({}, p, { y: 0.48 });
+    const caps = Captions.group(words, p.max); caps[caps.length - 1].end = 9;
+    const r = Render.make(caps, st, W, H), o = document.createElement('canvas'); o.width = W; o.height = H;
+    r.draw(o.getContext('2d'), r.ops(p.max === 1 && t > 1 ? 0.55 : t));
+    const L = r.layout(0); if (L.box.x < 0 || L.box.x + L.box.w > W || L.box.y < 0 || L.box.y + L.box.h > H) bad.push(p.name);
+    const x = (i % cols) * cw, y = Math.floor(i / cols) * ch;
+    g.drawImage(o, x, y, cw, ch); g.fillStyle = '#fff'; g.font = '15px sans-serif'; g.fillText(p.name, x + 10, y + ch - 10);
+  });
+  document.body.append(c); document.title = 'done';
+  window.png = c.toDataURL('image/png');
+})().catch(e => { document.title = 'done'; window.err = e.stack; });
+</script>

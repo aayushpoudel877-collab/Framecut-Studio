@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>Caption Panel</title>
+<link rel="stylesheet" href="panel.css">
+<body>
+<header>
+  <label>Language
+    <select id="language"><option value="auto">Detect</option><option value="ne">Nepali</option><option value="hi">Hindi</option><option value="en">English</option></select>
+  </label>
+  <label>Accuracy
+    <select id="model">
+      <option value="large-v3-turbo">Best, use for Nepali (1.6 GB, once)</option>
+      <option value="medium">Good (1.5 GB, once)</option>
+      <option value="small">Fast, English only (0.5 GB, once)</option>
+      <option value="none">Do not listen, use my script and the pauses</option>
+    </select>
+  </label>
+  <button id="listen" class="main">Listen to timeline</button>
+</header>
+<p id="status" role="status" hidden><span></span><progress max="1"></progress><button id="cancel">Cancel</button></p>
+
+<main>
+  <section id="stage" aria-label="Preview">
+    <canvas id="preview" aria-label="Caption preview"></canvas>
+    <div class="transport">
+      <button id="prev" aria-label="Previous caption">Back</button>
+      <button id="play">Pause</button>
+      <button id="next" aria-label="Next caption">Next</button>
+      <output id="where"></output>
+    </div>
+    <div id="colours" role="group" aria-label="Caption colours"></div>
+  </section>
+
+  <section id="work">
+    <div role="tablist" aria-label="Caption settings">
+      <button role="tab" id="tab-styles" aria-controls="styles" aria-selected="true">Styles</button>
+      <button role="tab" id="tab-words" aria-controls="words" aria-selected="false" tabindex="-1">Words</button>
+      <button role="tab" id="tab-adjust" aria-controls="adjust" aria-selected="false" tabindex="-1">Adjust</button>
+    </div>
+    <div id="styles" role="tabpanel" aria-labelledby="tab-styles">
+      <div id="cats" class="cats" role="group" aria-label="Filter styles"></div>
+      <div id="wall"></div>
+    </div>
+    <div id="words" role="tabpanel" aria-labelledby="tab-words" hidden>
+      <div class="bar">
+        <button id="key" disabled>Make key word</button>
+        <button id="remove" disabled>Remove word</button>
+        <button id="open-srt" class="tool">Open .srt</button>
+        <button id="save-srt" class="tool">Save .srt</button>
+        <label class="check"><input type="checkbox" id="roman"> Roman letters</label>
+      </div>
+      <details class="script"><summary>Use my own script</summary>
+        <label for="script">Paste what is said, in the same order. Your spelling is kept, and each word is placed on the voice.</label>
+        <textarea id="script" rows="6"></textarea>
+        <button id="use" class="main">Put my script on the voice</button>
+      </details>
+      <div id="list"></div>
+    </div>
+    <div id="adjust" role="tabpanel" aria-labelledby="tab-adjust" hidden></div>
+  </section>
+</main>
+
+<footer>
+  <label>Add as <select id="output"></select></label>
+  <button id="add" class="main" disabled>Add captions</button>
+</footer>
+<script src="captions.js"></script>
+<script src="script.js"></script>
+<script src="styles.js"></script>
+<script src="render.js"></script>
+<script src="common.js"></script>
+<script src="media.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
