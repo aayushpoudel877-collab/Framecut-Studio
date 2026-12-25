@@ -114,6 +114,7 @@ function cpTime(seconds) {
     t.seconds = seconds;
     return t;
 }
+function cpClear(clip) { try { var f = clip.getFootageInterpretation(); f.alphaUsage = 1; clip.setFootageInterpretation(f); } catch (e) {} } // see-through parts as they are in the file
 function cpAddFile(path, start, length, kind) {
     path = new File(path).fsName;
     if (CP_AE) {
@@ -132,7 +133,7 @@ function cpAddFile(path, start, length, kind) {
         return;
     }
     var s = cpSeq(), clip = cpImport(path), track = cpTrack(s, kind, start, start + length, kind === 'video', path);
-    if (kind === 'video') try { var fi = clip.getFootageInterpretation(); fi.alphaUsage = 1; clip.setFootageInterpretation(fi); } catch (e) {}
+    if (kind === 'video') cpClear(clip);
     track.overwriteClip(clip, cpTime(start));
 }
 function cpUndo(name, fn) {
@@ -545,15 +546,16 @@ function cpFootage() {
         return lines.join('\n');
     });
 }
-function cpOurs(path) { return /[\\\/](Captions|Graded)[\\\/][^\\\/]+\.mov$/.test(path) || /[\\\/](Graphics|Carousels)[\\\/][^\\\/]+ \d{4}-\d\d-\d\d \d\d-\d\d-\d\d\.mov$/.test(path); }
+// Clips made by the panels. graded: count the graded copies as footage
+function cpOurs(path, graded) { return (graded ? /[\\\/]Captions[\\\/][^\\\/]+\.mov$/ : /[\\\/](Captions|Graded)[\\\/][^\\\/]+\.mov$/).test(path) || /[\\\/](Graphics|Carousels|Cutouts)[\\\/][^\\\/]+ \d{4}-\d\d-\d\d \d\d-\d\d-\d\d\.mov$/.test(path); }
 
 // Every picture under frames 0 to n - 1 after the time from, bottom first, with where it sits in each frame, so a person in it can be followed.
-// Rows: path, first frame, seconds into the file, speed, 1 if it is a photo, then one spot per frame (or one spot if it stands still)
-function cpUnder(from, n, step) {
+// Rows: path, first frame, seconds into the file, speed, 1 if it is a photo, how many frames, one spot per frame (or one spot if it stands still), where the clip starts and ends
+function cpUnder(from, n, step, colours) {
     return cpRun(function () {
         var rows = [], i, j;
         function add(path, start, end, into, speed, spot) {
-            if (!path || cpOurs(path) || !(speed > 0)) return;
+            if (!path || cpOurs(path, colours) || !(speed > 0)) return;
             var still = /\.(png|jpe?g|bmp|webp|tiff?)$/i.test(path), row = null, spots = [], same = true, f;
             for (f = 0; f < n; f++) {
                 var t = from + f * step + step / 100;
@@ -564,7 +566,7 @@ function cpUnder(from, n, step) {
                 s = s.join(' '); if (spots.length && s !== spots[0]) same = false;
                 spots.push(s);
             }
-            if (row) rows.push(row.concat([spots.length, same ? spots[0] : spots.join(' ')]).join('\t'));
+            if (row) rows.push(row.concat([spots.length, same ? spots[0] : spots.join(' '), start, end]).join('\t'));
         }
         if (CP_AE) {
             var c = cpComp();
@@ -629,6 +631,16 @@ function cpCopyMotion(from, to) {
         cpKeys(q, t, v);
     }
 }
+// Premiere Pro: track number up, or a new one put in its place when something is there already
+function cpNextTrack(s, up, d) {
+    var list = s.videoTracks;
+    if (up >= list.numTracks || !cpFree(list[up], d.start, d.end) || (list[up].isLocked && list[up].isLocked())) {
+        app.enableQE();
+        qe.project.getActiveSequence().addTracks(1, up, 0);
+        if (up >= list.numTracks || !cpFree(list[up], d.start, d.end)) cpFail('Add an empty video track above the clip, then drag this file onto it: ' + d.path);
+    }
+    return list[up];
+}
 // Put each graded clip directly above its original, below captions and effects. data: [{ id, path, start, end }]
 function cpGraded(jsonPath) {
     return cpRun(function () {
@@ -657,16 +669,53 @@ function cpGraded(jsonPath) {
             var up = d[i].id + 1, from = null, on = list[d[i].id].clips;
             for (j = 0; j < on.numItems; j++) if (Math.abs(on[j].start.seconds - d[i].start) < 0.002) from = on[j];
             if (!from) cpFail('The timeline changed while the clip was being graded. The graded clip is saved here: ' + d[i].path);
-            if (up >= list.numTracks || !cpFree(list[up], d[i].start, d[i].end) || (list[up].isLocked && list[up].isLocked())) {
-                app.enableQE();
-                qe.project.getActiveSequence().addTracks(1, up, 0);
-                if (up >= list.numTracks || !cpFree(list[up], d[i].start, d[i].end)) cpFail('Add an empty video track above the clip, then drag this file onto it: ' + d[i].path);
-            }
-            list[up].overwriteClip(cpImport(new File(d[i].path).fsName), cpTime(d[i].start));
+            cpNextTrack(s, up, d[i]).overwriteClip(cpImport(new File(d[i].path).fsName), cpTime(d[i].start));
             on = list[up].clips;
             for (j = 0; j < on.numItems; j++) if (Math.abs(on[j].start.seconds - d[i].start) < 0.002) cpCopyMotion(from, on[j]);
         }
         return '';
+    });
+}
+
+// ---------- auto cutout ----------
+// Puts a see-through clip directly above the footage in its time, so below captions and graphics.
+// data: { path, start, end, files: the footage, hide: 1 to switch that footage off }. Returns how many clips could not be hidden because they go on longer.
+function cpAbove(jsonPath) {
+    return cpRun(function () {
+        var d = cpReadJson(jsonPath), all = [], own = [], left = 0, i, j;
+        // files: footage. Cutouts put there earlier count for the place, but are never hidden
+        function take(path, a, b, what) {
+            if (!path || a >= d.end - 0.001 || b <= d.start + 0.001) return;
+            var is = /[\\\/]Cutouts[\\\/][^\\\/]+\.mov$/.test(path), k;
+            for (k = 0; !is && k < d.files.length; k++) if (path === d.files[k]) { is = true; if (a >= d.start - 0.05 && b <= d.end + 0.05) own.push(what); else left++; }
+            if (is) all.push(what);
+        }
+        if (CP_AE) {
+            var c = cpComp();
+            for (i = 1; i <= c.numLayers; i++) { var l = c.layer(i); if (l.hasVideo && l.enabled && l.source instanceof FootageItem && l.source.file) take(l.source.file.fsName, l.inPoint, l.outPoint, l); }
+            cpUndo('Auto cutout', function () {
+                var item = app.project.importFile(new ImportOptions(new File(d.path))), n;
+                item.mainSource.alphaMode = AlphaMode.STRAIGHT;
+                n = c.layers.add(item); n.startTime = d.start;
+                if (all.length) n.moveBefore(all[0]);
+                if (d.hide) for (i = 0; i < own.length; i++) own[i].enabled = false;
+            });
+            return d.hide ? left : 0;
+        }
+        var s = cpSeq(), list = s.videoTracks, top = -1;
+        for (i = 0; i < list.numTracks; i++) for (j = 0; j < list[i].clips.numItems; j++) {
+            var k = list[i].clips[j], path = '', n = all.length;
+            if (k.disabled) continue;
+            try { path = k.projectItem.getMediaPath(); } catch (e) {}
+            take(path, k.start.seconds, k.end.seconds, k);
+            if (all.length > n) top = i;
+        }
+        if (top < 0) cpFail('The timeline changed while the cutout was being made. It is saved here: ' + d.path);
+        var clip = cpImport(new File(d.path).fsName), up = cpNextTrack(s, top + 1, d);
+        cpClear(clip);
+        up.overwriteClip(clip, cpTime(d.start));
+        if (d.hide) for (i = 0; i < own.length; i++) own[i].disabled = true;
+        return d.hide ? left : 0;
     });
 }
 
@@ -727,5 +776,279 @@ function cpBuild(jsonPath) {
         for (i = 0; i < d.over.length; i++) cpAddFile(d.over[i][0], d.over[i][1], d.over[i][2], 'video');
         for (i = 0; i < d.audio.length; i++) cpAddFile(d.audio[i], 0, d.length, 'audio');
         return '';
+    });
+}
+
+// ---------- glass and shapes (After Effects) ----------
+// A look is made of copies of the shape you drew. Each copy follows the drawing and does one job: shadow, glass, edge light.
+// The drawing itself becomes an adjustment layer without effects, so it draws nothing but can still be moved, resized and animated.
+function cpGroup(l, name) { try { return l.property(name); } catch (e) { return null; } }
+function cpIsShape(l) { return !!cpGroup(l, 'ADBE Root Vectors Group'); }
+function cpIsText(l) { return !!cpGroup(l, 'ADBE Text Properties'); }
+function cpLookId(l) { var m = /\[look (\d+)( a)?\]/.exec(l.comment || ''); return m ? { id: m[1], was: !!m[2], text: m[0] } : null; }
+function cpPartOf(l) { var m = /^part of look (\d+)$/.exec(l.comment || ''); return m ? m[1] : null; }
+
+// The layers to work on: the selected ones, else the top shape under the playhead without a look, else a new shape (0)
+function cpTargets(c) {
+    var out = [], seen = {}, i, j, l, id;
+    function add(x) { if (!seen[x.index]) { seen[x.index] = 1; out.push(x); } }
+    for (i = 0; i < c.selectedLayers.length; i++) {
+        l = c.selectedLayers[i]; id = cpPartOf(l);
+        if (id) { for (j = 1; j <= c.numLayers; j++) { var o = cpLookId(c.layer(j)); if (o && o.id === id) add(c.layer(j)); } continue; }
+        if (cpIsShape(l) || cpIsText(l)) add(l);
+        else if (cpGroup(l, 'ADBE Mask Parade') && l.property('ADBE Mask Parade').numProperties) add(l);
+        else cpFail('"' + l.name + '" is not a shape. Draw a rectangle with the Rectangle tool, or select a text layer, then try again.');
+    }
+    if (!c.selectedLayers.length) for (i = 1; i <= c.numLayers && !out.length; i++) { l = c.layer(i); if (cpIsShape(l) && l.enabled && !l.locked && !cpPartOf(l) && !cpLookId(l) && l.inPoint <= c.time && l.outPoint > c.time) add(l); }
+    for (i = 0; i < out.length; i++) if (out[i].threeDLayer) cpFail('Turn off the 3D switch on "' + out[i].name + '" first. These looks work on 2D layers.');
+    return out;
+}
+// The drawn part of a layer, in its own space: left, top, width, height
+function cpExtent(c, l) {
+    if (cpIsShape(l) || cpIsText(l)) { var r = l.sourceRectAtTime(c.time, false); return [r.left, r.top, r.width, r.height]; }
+    var m = l.property('ADBE Mask Parade'), a = 1e9, b = 1e9, x = -1e9, y = -1e9, i, j;
+    for (i = 1; i <= m.numProperties; i++) { var v = m.property(i).property('ADBE Mask Shape').value.vertices; for (j = 0; j < v.length; j++) { a = Math.min(a, v[j][0]); b = Math.min(b, v[j][1]); x = Math.max(x, v[j][0]); y = Math.max(y, v[j][1]); } }
+    return [a, b, x - a, y - b];
+}
+// Where a point of a layer lies in the frame
+function cpToFrame(l, x, y, t) {
+    while (l) {
+        var g = l.property('ADBE Transform Group'), p = g.property('ADBE Position'), s = g.property('ADBE Scale').valueAtTime(t, false), a = g.property('ADBE Anchor Point').valueAtTime(t, false);
+        p = p.dimensionsSeparated ? [g.property('ADBE Position_0').valueAtTime(t, false), g.property('ADBE Position_1').valueAtTime(t, false)] : p.valueAtTime(t, false);
+        var m = cpTurn(s[0] / 100, s[1] / 100, g.property('ADBE Rotate Z').valueAtTime(t, false)), dx = x - a[0], dy = y - a[1];
+        x = p[0] + m[0] * dx + m[2] * dy; y = p[1] + m[1] * dx + m[3] * dy; l = l.parent;
+    }
+    return [x, y];
+}
+// What was drawn: a rectangle, a circle, or any other path. Corners are only rounded by themselves on rectangles.
+function cpKind(l) {
+    if (cpIsText(l)) return 'text';
+    var found = '', m, i;
+    function path(v) { var n = v.vertices.length, k; for (k = 0; k < n; k++) if (v.inTangents[k][0] || v.inTangents[k][1] || v.outTangents[k][0] || v.outTangents[k][1]) return 'path'; return n === 4 ? 'rect' : 'path'; }
+    function walk(g) {
+        for (var k = 1; k <= g.numProperties; k++) {
+            var p = g.property(k), what = /^ADBE Vector Shape - (Rect|Ellipse|Star|Group)$/.exec(p.matchName), is;
+            if (what) { is = what[1] === 'Rect' ? 'rect' : what[1] === 'Ellipse' ? 'circle' : what[1] === 'Star' ? 'path' : path(p.property('ADBE Vector Shape').value); found = found && found !== is ? 'path' : is; }
+            else if (/^ADBE (Vector Group|Vectors Group)$/.test(p.matchName)) walk(p);
+        }
+    }
+    if (cpIsShape(l)) walk(l.property('ADBE Root Vectors Group'));
+    else { m = l.property('ADBE Mask Parade'); for (i = 1; i <= m.numProperties; i++) { var is = path(m.property(i).property('ADBE Mask Shape').value); found = found && found !== is ? 'path' : is; } }
+    return found || 'path';
+}
+// Line 1: width, height, length, playhead, name. Then per shape: number, kind, centre x and y, width, height, turn, start, end, 1 if it has a look, its own width, its words
+function cpShapes() {
+    return cpRun(function () {
+        var c = cpComp(), list = cpTargets(c), out = [[c.width, c.height, c.duration, c.time, encodeURIComponent(c.name)].join('\t')], i;
+        for (i = 0; i < list.length; i++) {
+            var l = list[i], r = cpExtent(c, l), a = cpToFrame(l, r[0], r[1], c.time), b = cpToFrame(l, r[0] + r[2], r[1], c.time), d = cpToFrame(l, r[0], r[1] + r[3], c.time);
+            if (!(r[2] > 0 && r[3] > 0)) cpFail('"' + l.name + '" is empty here. Draw something in it, or move the playhead.');
+            out.push([l.index, cpKind(l), (b[0] + d[0]) / 2, (b[1] + d[1]) / 2, Math.sqrt(Math.pow(b[0] - a[0], 2) + Math.pow(b[1] - a[1], 2)), Math.sqrt(Math.pow(d[0] - a[0], 2) + Math.pow(d[1] - a[1], 2)), Math.atan2(b[1] - a[1], b[0] - a[0]) * 180 / Math.PI, l.inPoint, l.outPoint, cpLookId(l) ? 1 : 0, r[2], cpIsText(l) ? encodeURIComponent(l.property('ADBE Text Properties').property('ADBE Text Document').value.text) : ''].join('\t'));
+        }
+        return out.join('\n');
+    });
+}
+
+// A value, or { v: value, f: expression }. If this version of After Effects refuses the expression, the value stays.
+function cpPut(p, v, at) {
+    if (!p) return false;
+    if (!v || v.f === undefined) { p.setValue(v); return true; }
+    if (v.v !== undefined) p.setValue(v.v);
+    try { p.expression = at ? v.f.split('@').join(at) : v.f; if (p.expressionError) p.expression = ''; } catch (e) { try { p.expression = ''; } catch (e2) {} }
+    return true;
+}
+function cpStill(p) { while (p.numKeys) p.removeKey(1); if (p.canSetExpression && p.expression) p.expression = ''; }
+// Paint is taken out of a copy, and its sizes, places and paths follow the original
+var CP_FOLLOW = { 'ADBE Vector Trim Start': 'start', 'ADBE Vector Trim End': 'end', 'ADBE Vector Trim Offset': 'offset', 'ADBE Vector Rect Size': 'size', 'ADBE Vector Rect Position': 'position', 'ADBE Vector Rect Roundness': 'roundness', 'ADBE Vector Ellipse Size': 'size', 'ADBE Vector Ellipse Position': 'position', 'ADBE Vector Star Points': 'points', 'ADBE Vector Star Position': 'position', 'ADBE Vector Star Rotation': 'rotation', 'ADBE Vector Star Inner Radius': 'innerRadius', 'ADBE Vector Star Outer Radius': 'outerRadius', 'ADBE Vector Star Inner Roundess': 'innerRoundness', 'ADBE Vector Star Outer Roundess': 'outerRoundness', 'ADBE Vector Shape': 'path', 'ADBE Vector RoundCorner Radius': 'radius', 'ADBE Vector Anchor': 'transform.anchorPoint', 'ADBE Vector Position': 'transform.position', 'ADBE Vector Scale': 'transform.scale', 'ADBE Vector Rotation': 'transform.rotation' };
+function cpBare(group, ref, link) {
+    var i, seen = {};
+    for (i = group.numProperties; i >= 1; i--) if (/^ADBE Vector Graphic - /.test(group.property(i).matchName)) group.property(i).remove();
+    for (i = 1; i <= group.numProperties; i++) {
+        var p = group.property(i), way = CP_FOLLOW[p.matchName];
+        if (p.propertyType === PropertyType.PROPERTY) {
+            if (link && way && p.canSetExpression) cpPut(p, { f: ref + '.' + way }, '');
+        } else if (/^ADBE (Vectors|Vector Transform|Vector Skew|Vector Materials)/.test(p.matchName)) cpBare(p, ref, link);
+        else { cpBare(p, ref + '.content(' + cpQuote(p.name) + ')', link && !seen[p.name]); seen[p.name] = 1; } // of two with one name only the first can be followed
+    }
+}
+function cpQuote(s) { return '"' + String(s).replace(/\\/g, '\\\\').replace(/"/g, '\\"') + '"'; }
+// A copy of the shape S without paint, effects or movement of its own, tied to S. into: another composition, for maps.
+function cpTwin(S, id, into, ref) {
+    var l = S.duplicate(), tr, i, fx, names = ['ADBE Anchor Point', 'ADBE Position', 'ADBE Scale', 'ADBE Rotate Z', 'ADBE Opacity'];
+    l.locked = false; l.adjustmentLayer = false; l.enabled = true; l.comment = 'part of look ' + id; l.parent = null;
+    fx = l.property('ADBE Effect Parade'); for (i = fx.numProperties; i >= 1; i--) fx.property(i).remove();
+    tr = l.property('ADBE Transform Group'); if (tr.property('ADBE Position').dimensionsSeparated) { cpStill(tr.property('ADBE Position_0')); cpStill(tr.property('ADBE Position_1')); tr.property('ADBE Position').dimensionsSeparated = false; }
+    for (i = 0; i < names.length; i++) cpStill(tr.property(names[i]));
+    if (into) { l.copyToComp(into); l.remove(); l = into.layer(1); tr = l.property('ADBE Transform Group'); } else l.parent = S;
+    l.inPoint = 0; l.outPoint = l.containingComp.duration;
+    tr.property('ADBE Anchor Point').setValue([0, 0]); tr.property('ADBE Position').setValue([0, 0]); tr.property('ADBE Scale').setValue([100, 100]); tr.property('ADBE Rotate Z').setValue(0); tr.property('ADBE Opacity').setValue(100);
+    if (cpIsShape(l)) cpBare(l.property('ADBE Root Vectors Group'), ref, true);
+    else { var text = l.property('ADBE Text Properties').property('ADBE Text Document'); if (text.numKeys || text.expression) cpStill(text); cpPut(text, { f: ref + '.text.sourceText' }, ''); }
+    return l;
+}
+// Paint for a copy: a filled shape, a line along its edge, corner marks, or everything around it
+function cpPaint(l, p, at) {
+    var white = { v: [1, 1, 1, 1] }, colour = p.kind === 'lens' ? white.v : p.colour, i, g, q;
+    if (cpIsText(l)) {
+        var src = l.property('ADBE Text Properties').property('ADBE Text Document'), doc = src.value, k = colour.v || colour, w = p.width && p.width.v !== undefined ? p.width.v : p.width, was = src.expression;
+        if (was) src.expression = '';
+        k = [k[0], k[1], k[2]]; doc.applyFill = p.kind !== 'line'; if (doc.applyFill) doc.fillColor = k;
+        doc.applyStroke = p.kind === 'line'; if (doc.applyStroke) { doc.strokeColor = k; doc.strokeWidth = Math.max(0.5, w); }
+        src.setValue(doc); if (was) src.expression = was;
+        return;
+    }
+    var root = l.property('ADBE Root Vectors Group');
+    if (p.corners) {
+        while (root.numProperties) root.property(1).remove();
+        for (i = 0; i < 4; i++) { g = root.addProperty('ADBE Vector Group').property('ADBE Vectors Group').addProperty('ADBE Vector Shape - Group'); cpPut(g.property('ADBE Vector Shape'), { f: p.corners[i] }, at); }
+    }
+    if (p.out) { g = root.addProperty('ADBE Vector Group'); g.name = 'Everything around'; g = g.property('ADBE Vectors Group').addProperty('ADBE Vector Shape - Rect'); g.property('ADBE Vector Rect Size').setValue([20000, 20000]); }
+    if (p.trim) { q = root.addProperty('ADBE Vector Filter - Trim'); cpPut(q.property('ADBE Vector Trim Start'), p.trim[0], at); cpPut(q.property('ADBE Vector Trim End'), p.trim[1], at); cpPut(q.property('ADBE Vector Trim Offset'), p.trim[2], at); }
+    if (p.kind === 'line') {
+        q = root.addProperty('ADBE Vector Graphic - Stroke');
+        cpPut(q.property('ADBE Vector Stroke Color'), p.colour, at); cpPut(q.property('ADBE Vector Stroke Width'), p.width, at); q.property('ADBE Vector Stroke Line Join').setValue(2); q.property('ADBE Vector Stroke Line Cap').setValue(p.dash ? 1 : 2);
+        if (p.dash) { var d = q.property('ADBE Vector Stroke Dashes'), names = ['ADBE Vector Stroke Dash 1', 'ADBE Vector Stroke Gap 1', 'ADBE Vector Stroke Offset']; for (i = 0; i < 3; i++) { d.addProperty(names[i]); cpPut(d.property(names[i]), p.dash[i], at); } }
+        return;
+    }
+    q = root.addProperty('ADBE Vector Graphic - Fill');
+    cpPut(q.property('ADBE Vector Fill Color'), colour, at); q.property('ADBE Vector Fill Rule').setValue(p.out ? 2 : 1);
+}
+// Effects by their match names, each setting by its number. One that this version does not have is left out.
+function cpDress(l, list, at, maps, missing) {
+    for (var i = 0; i < list.length; i++) {
+        var name = list[i][0], set = list[i][1], fx = null, j, n;
+        try { fx = l.property('ADBE Effect Parade').addProperty(name); } catch (e) {}
+        if (!fx) { missing[name] = 1; continue; }
+        n = l.property('ADBE Effect Parade').numProperties;
+        for (j = 0; j < set.length; j++) {
+            var v = set[j][1], id = name + '-' + (set[j][0] < 10 ? '000' : '00') + set[j][0];
+            try { cpPut(l.property('ADBE Effect Parade').property(n).property(id), typeof v === 'string' ? maps[v.substr(1)].index : v, at); } catch (e2) { missing[id] = 1; }
+        }
+    }
+}
+function cpSit(l, place, at) { // anchor, position, size, turn
+    var tr = l.property('ADBE Transform Group'), names = ['ADBE Anchor Point', 'ADBE Position', 'ADBE Scale', 'ADBE Rotate Z'];
+    for (var i = 0; place && i < place.length; i++) cpPut(tr.property(names[i]), { f: place[i] }, at);
+}
+function cpMatte(l, matte, type) {
+    matte.moveBefore(l);
+    if (l.setTrackMatte) l.setTrackMatte(matte, type); else l.trackMatteType = type;
+    matte.enabled = false;
+}
+function cpTwoOf(c) { // expressions find a composition by its name, so it has to be the only one
+    var n = 0, i;
+    for (i = 1; i <= app.project.numItems; i++) if (app.project.item(i) instanceof CompItem && app.project.item(i).name === c.name) n++;
+    return n > 1;
+}
+function cpFolder(name) {
+    for (var i = 1; i <= app.project.numItems; i++) if (app.project.item(i) instanceof FolderItem && app.project.item(i).name === name) return app.project.item(i);
+    return app.project.items.addFolder(name);
+}
+function cpUndress(c, S) {
+    var had = cpLookId(S), i, fx = S.property('ADBE Effect Parade'), maps = [], root = cpGroup(S, 'ADBE Root Vectors Group');
+    if (!had) return false;
+    for (i = c.numLayers; i >= 1; i--) if (cpPartOf(c.layer(i)) === had.id) { var l = c.layer(i); l.locked = false; if (l.source instanceof CompItem) maps.push(l.source); l.remove(); }
+    for (i = 0; i < maps.length; i++) maps[i].remove();
+    for (i = fx.numProperties; i >= 1; i--) if (/^Look /.test(fx.property(i).name)) fx.property(i).remove();
+    if (root) for (i = root.numProperties; i >= 1; i--) if (root.property(i).name === 'Look Corners') root.property(i).remove();
+    S.adjustmentLayer = had.was; S.comment = S.comment.replace(had.text, '').replace(/ $/, '');
+    return true;
+}
+// The shape to dress: the layer itself, a mask turned into a shape, or a new rounded rectangle
+function cpShapeFor(c, l, d) {
+    var S, g, i, m;
+    if (l && (cpIsShape(l) || cpIsText(l))) return l;
+    S = c.layers.addShape();
+    if (l) {
+        S.name = l.name + ' shape'; m = l.property('ADBE Mask Parade');
+        for (i = 1; i <= m.numProperties; i++) {
+            g = S.property('ADBE Root Vectors Group').addProperty('ADBE Vector Group').property('ADBE Vectors Group').addProperty('ADBE Vector Shape - Group');
+            g.property('ADBE Vector Shape').setValue(m.property(i).property('ADBE Mask Shape').value);
+            m.property(i).maskMode = MaskMode.NONE;
+        }
+        S.moveBefore(l); S.parent = l; S.inPoint = l.inPoint; S.outPoint = l.outPoint;
+        g = S.property('ADBE Transform Group'); g.property('ADBE Anchor Point').setValue([0, 0]); g.property('ADBE Position').setValue([0, 0]); g.property('ADBE Scale').setValue([100, 100]); g.property('ADBE Rotate Z').setValue(0);
+    } else {
+        S.name = 'Shape'; g = S.property('ADBE Root Vectors Group').addProperty('ADBE Vector Group').property('ADBE Vectors Group').addProperty(d.circle ? 'ADBE Vector Shape - Ellipse' : 'ADBE Vector Shape - Rect');
+        g.property(d.circle ? 'ADBE Vector Ellipse Size' : 'ADBE Vector Rect Size').setValue([d.w, d.h]);
+        S.property('ADBE Transform Group').property('ADBE Position').setValue([d.cx, d.cy]);
+        S.inPoint = d.start; S.outPoint = Math.min(d.end, c.duration);
+    }
+    g = S.property('ADBE Root Vectors Group').addProperty('ADBE Vector Graphic - Fill'); g.property('ADBE Vector Fill Color').setValue([1, 1, 1, 1]);
+    return S;
+}
+// The footage under the shape once more, above it, cut out around the person. d: { path of a black and white clip, start, files }
+function cpFront(c, S, id, d) {
+    var matte = app.project.importFile(new ImportOptions(new File(d.path))), found = [], last = S, i, j, l, t;
+    for (i = c.numLayers; i > S.index; i--) {
+        l = c.layer(i);
+        if (!l.hasVideo || !l.enabled || cpPartOf(l) || !(l.source instanceof FootageItem) || !l.source.file || l.inPoint >= S.outPoint || l.outPoint <= S.inPoint) continue;
+        for (j = 0; j < d.files.length; j++) if (l.source.file.fsName === d.files[j]) { found.push(l); break; }
+    }
+    for (i = 0; i < found.length; i++) {
+        l = found[i].duplicate(); l.locked = false; l.comment = 'part of look ' + id; l.name = S.name + ' person'; if (l.hasAudio) l.audioEnabled = false;
+        l.inPoint = Math.max(l.inPoint, S.inPoint); l.outPoint = Math.min(l.outPoint, S.outPoint); l.moveBefore(last);
+        t = c.layers.add(matte); t.comment = l.comment; t.name = S.name + ' person cut'; t.startTime = d.start; cpMatte(l, t, TrackMatteType.LUMA); last = t;
+    }
+}
+// data: { name, items: [{ layer, sliders, maps, parts, round, w, h, cx, cy, circle, start, end }], media }. Returns what this version of After Effects did not have.
+function cpLook(jsonPath) {
+    return cpRun(function () {
+        var d = cpReadJson(jsonPath), c = cpComp(), from = [], done = [], missing = {}, i, j, k, l;
+        for (i = 0; i < d.items.length; i++) {
+            from.push(d.items[i].layer ? c.layer(d.items[i].layer) : null); // adding layers changes the numbers, so look them all up first
+            if (from[i] && cpIsText(from[i]) && d.items[i].noText) cpFail('"' + d.name + '" needs a drawn shape. It does not work on text.');
+            if (d.items[i].maps.length && cpTwoOf(c)) cpFail('Another composition is also called "' + c.name + '". Rename this composition first, because the look finds it by name.');
+        }
+        cpUndo('Add ' + d.name, function () {
+            var media = d.media ? app.project.importFile(new ImportOptions(new File(d.media))) : null;
+            for (i = 0; i < d.items.length; i++) {
+                var o = d.items[i], S = cpShapeFor(c, from[i], o), id = String(new Date().getTime()) + i, maps = {}, name = S.name, n = 1, clash = true;
+                cpUndress(c, S);
+                while (clash) { clash = false; for (j = 1; j <= c.numLayers; j++) if (c.layer(j) !== S && c.layer(j).name === S.name) clash = true; if (clash) S.name = name + ' ' + (++n); }
+                S.comment = (S.comment ? S.comment + ' ' : '') + '[look ' + id + (S.adjustmentLayer ? ' a' : '') + ']';
+                S.adjustmentLayer = true; S.blendingMode = BlendingMode.NORMAL;
+                for (j = 0; j < o.sliders.length; j++) { var fx = S.property('ADBE Effect Parade').addProperty(o.sliders[j][1]); fx.name = o.sliders[j][0]; S.property('ADBE Effect Parade').property(S.property('ADBE Effect Parade').numProperties).property(1).setValue(o.sliders[j][2]); }
+                if (cpIsShape(S) && o.round) { var rc = S.property('ADBE Root Vectors Group').addProperty('ADBE Vector Filter - RC'); rc.name = 'Look Corners'; cpPut(S.property('ADBE Root Vectors Group').property('Look Corners').property('ADBE Vector RoundCorner Radius'), { v: o.round, f: 'effect("Look Corners")(1)' }); }
+                var inFrame = 'thisComp.layer(' + cpQuote(S.name) + ')', inMap = 'comp(' + cpQuote(c.name) + ').layer(' + cpQuote(S.name) + ')';
+                for (j = 0; j < o.maps.length; j++) {
+                    var q = o.maps[j], M = app.project.items.addComp(S.name + ' ' + q.name + ' ' + id, c.width, c.height, c.pixelAspect, c.duration, c.frameRate); M.parentFolder = cpFolder('Look maps');
+                    var base = M.layers.addSolid([q.base[0], q.base[1], q.base[2]], 'Middle grey', c.width, c.height, c.pixelAspect, c.duration);
+                    cpDress(base, q.fx, inMap, maps, missing);
+                    for (k = 0; k < q.parts.length; k++) { l = cpTwin(S, id, M, inMap); l.moveToBeginning(); cpPaint(l, q.parts[k], inMap); cpDress(l, q.parts[k].fx, inMap, maps, missing); cpSit(l, q.parts[k].place, inMap); l.blendingMode = BlendingMode[q.parts[k].mode]; }
+                    l = c.layers.add(M); l.name = S.name + ' map'; l.comment = 'part of look ' + id; l.startTime = 0; l.enabled = false; l.moveToEnd(); maps[q.name] = l;
+                }
+                for (j = 0; j < o.parts.length; j++) {
+                    var p = o.parts[j], at = p.kind === 'media' ? inFrame : 'parent';
+                    if (p.kind === 'media') {
+                        l = c.layers.add(media); l.comment = 'part of look ' + id; l.startTime = S.inPoint; if (l.hasAudio) l.audioEnabled = false;
+                        var tr = l.property('ADBE Transform Group'); cpPut(tr.property('ADBE Position'), { f: p.cover[0] }, at); cpPut(tr.property('ADBE Scale'), { f: p.cover[1] }, at); cpPut(tr.property('ADBE Rotate Z'), { f: p.cover[2] }, at);
+                    } else { l = cpTwin(S, id, null, 'parent'); cpPaint(l, p, at); }
+                    l.name = S.name + ' ' + (j + 1) + ' ' + { media: 'picture', lens: 'glass', line: 'line', fill: 'fill' }[p.kind];
+                    l.moveAfter(S);
+                    cpDress(l, p.fx, at, maps, missing); cpSit(l, p.place, at);
+                    if (p.kind === 'lens') l.adjustmentLayer = true;
+                    cpPut(l.property('ADBE Transform Group').property('ADBE Opacity'), p.opacity, at);
+                    l.blendingMode = BlendingMode[p.mode];
+                    if (p.clip) { var t = cpTwin(S, id, null, 'parent'); t.name = S.name + ' ' + (j + 1) + ' cut'; cpPaint(t, { kind: 'lens' }, 'parent'); cpSit(t, p.whole, 'parent'); cpMatte(l, t, TrackMatteType.ALPHA); }
+                }
+                if (o.front) cpFront(c, S, id, o.front);
+                done.push(S);
+                for (j = 1; j <= c.numLayers; j++) if (cpPartOf(c.layer(j)) === id) { c.layer(j).shy = true; c.layer(j).locked = true; }
+            }
+            for (j = 1; j <= c.numLayers; j++) if (c.layer(j).selected) c.layer(j).selected = false;
+            for (j = 0; j < done.length; j++) done[j].selected = true;
+        });
+        var gone = []; for (k in missing) gone.push(k);
+        return gone.join(', ');
+    });
+}
+// Takes the looks off again and leaves the drawings. Returns how many.
+function cpLookOff() {
+    return cpRun(function () {
+        var c = cpComp(), list = cpTargets(c), n = 0, i;
+        cpUndo('Remove look', function () { for (i = 0; i < list.length; i++) if (cpUndress(c, list[i])) n++; });
+        if (!n) cpFail('Select a shape that has a look, then try again.');
+        return n;
     });
 }

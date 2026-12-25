@@ -19,6 +19,12 @@ function host(call) {
     else no(new Error('The app did not answer. Close any open dialog in it, then reopen this panel.'));
   }));
 }
+// Data too long or too odd for a call goes through a file. Returns its name, ready to stand in the call.
+function sendJson(name, data) {
+  const file = path.join(TMP, name + '.json');
+  fs.writeFileSync(file, JSON.stringify(data));
+  return JSON.stringify(file);
+}
 async function readTimeline() {
   const [h, ...clips] = (await host('cpInfo()')).split('\n').map(l => l.split('\t').map(decodeURIComponent));
   return {
@@ -43,20 +49,33 @@ function stop() {
   stopped = true;
   if (job) spawn('taskkill', ['/pid', job.pid, '/T', '/F'], { windowsHide: true }); // uv starts Python as a child; stop both
 }
+let saying = '', since = 0;
 function say(text, part, bad) {
+  if (text !== saying) { saying = text; since = Date.now(); }
+  const left = part > 0.02 ? (Date.now() - since) / 1000 / part * (1 - part) : 0;
   $('status').hidden = !text;
   $('status').className = bad ? 'bad' : '';
-  $('status').firstElementChild.textContent = text || '';
+  $('status').firstElementChild.textContent = (text || '') + (left > 15 ? `, about ${left < 95 ? Math.ceil(left / 10) * 10 + ' seconds' : Math.round(left / 60) + ' minutes'} left` : '');
   const bar = $('status').querySelector('progress');
   bar.hidden = part === undefined;
   if (part === null) bar.removeAttribute('value'); else if (part !== undefined) bar.value = part;
   $('cancel').textContent = part === undefined ? 'Close' : 'Cancel';
 }
+// When the graphics program is restarted, everything drawn so far is lost and later frames come out empty, without an error. card says when that happens.
+const card = document.createElement('canvas').getContext('webgl'); let resets = 0;
+if (card) { card.canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); resets++; }); }
+const cardGone = () => { if (!card) return false; const px = new Uint8Array([9, 9, 9, 9]); card.readPixels(0, 0, 1, 1, card.RGBA, card.UNSIGNED_BYTE, px); return px[0] === 9; }; // no answer leaves the nines
 async function busy(work) {
   stopped = false;
   const buttons = [...document.querySelectorAll('.main')], was = buttons.map(b => b.disabled);
   buttons.forEach(b => { b.disabled = true; });
-  try { await work(); } catch (e) { say(e.message, undefined, e.message !== 'Cancelled.'); }
+  for (let again = 2; again--;) {
+    try { await work(); break; } catch (e) {
+      if (!e.reset || !again || stopped) { say(e.message, undefined, e.message !== 'Cancelled.'); break; }
+      say('The graphics card was reset. Starting again', null); for (let i = 0; i < 100 && !stopped && (i < 20 || card.isContextLost()); i++) await new Promise(ok => setTimeout(ok, 200));
+      await new Promise(ok => setTimeout(ok, 500));
+    }
+  }
   buttons.forEach((b, i) => { b.disabled = was[i]; });
 }
 addEventListener('beforeunload', stop); // closing the panel must not leave Whisper running
@@ -106,17 +125,19 @@ async function writeClip(info, file, f0, f1, paint, label, solid) {
   const p = job = spawn(tools.ffmpeg, ['-v', 'error', '-y', '-f', 'rawvideo', '-pix_fmt', 'rgba', '-s', `${W}x${H}`, '-r', info.rate, '-i', '-',
     '-vf', 'scale=out_color_matrix=bt709:out_range=tv', '-c:v', 'prores_ks', ...(solid ? ['-profile:v', '2', '-pix_fmt', 'yuv422p10le'] : ['-profile:v', '4444', '-pix_fmt', 'yuva444p10le', '-alpha_bits', '8']), '-qscale:v', '9', '-vendor', 'apl0',
     '-color_primaries', 'bt709', '-color_trc', 'bt709', '-colorspace', 'bt709', file], { windowsHide: true });
-  let err = '', dead = null, pixels = null;
+  let err = '', dead = null, pixels = null; const calm = resets;
   p.stderr.on('data', d => { err = (err + d).slice(-2000); });
   p.stdin.on('error', () => {}); // the close handler below reports why
   const done = new Promise(ok => { p.on('error', e => { dead = e; ok(); }); p.on('close', code => { dead = dead || (code ? new Error(err.trim() || 'ffmpeg stopped') : null); job = null; ok(); }); });
-  for (let f = f0; f < f1 && !dead && !stopped; f++) {
+  for (let f = f0; f < f1 && !dead && !stopped && resets === calm; f++) {
     if ((await paint(g, f)) !== false) pixels = Buffer.from(g.getImageData(0, 0, W, H).data.buffer);
     if (!p.stdin.write(pixels)) await Promise.race([new Promise(ok => p.stdin.once('drain', ok)), done]);
     if (f % 15 === 0) { if (label) say(label, (f - f0) / (f1 - f0)); await new Promise(ok => setTimeout(ok)); }
   }
   if (!stopped) p.stdin.end();
   await done;
+  if (!stopped && !dead && (resets !== calm || cardGone())) dead = Object.assign(new Error('The graphics card was reset while the clip was being drawn. Close other programs that use it, open this panel again, then try once more.'), { reset: true });
+  if (dead && dead.reset) { fs.unlink(file, () => {}); throw dead; }
   if (stopped || dead) { fs.unlink(file, () => {}); throw stopped ? new Error('Cancelled.') : new Error(dead.code === 'ENOENT' ? 'ffmpeg was not found. Run Install.bat again.' : dead.message); }
 }
 

@@ -119,11 +119,6 @@ function moves(plan, s, i, f) {
   plan.joins.forEach(j => { const tr = move(j.name); if (!tr.move) return; const n = Math.min(tr.dur * plan.fps, j.room), p = (s.from + f + 0.5 - j.cut) / n + 0.5; if (p > 0 && p < 1) m = add(m, tr.move(p)); });
   return m;
 }
-async function* pictures(args, size) { // raw frames from ffmpeg, one at a time; it waits for us
-  const p = spawn(tools.ffmpeg, ['-v', 'error', ...args, '-f', 'rawvideo', '-'], { windowsHide: true, cwd: TMP }); let err = '', at = 0; const buf = Buffer.alloc(size);
-  p.stderr.on('data', d => { err = (err + d).slice(-1000); }); p.on('error', e => { err = e.message; });
-  try { for await (const d of p.stdout) for (let k = 0; k < d.length;) { const n = Math.min(size - at, d.length - k); d.copy(buf, at, k, k + n); at += n; k += n; if (at === size) { at = 0; yield buf; } } if (err) throw new Error(err.trim().split('\n').pop()); } finally { p.kill(); }
-}
 function shotSource(s, n, W, H, still) {
   const c = clips[s.clip], fix = (c.fixes.find(x => s.at + s.span / 2 < x.to) || c.fixes[c.fixes.length - 1]).fix, look = Grade.LOOKS.find(l => l.name === s.look), cube = `auto-${n}${still ? 's' : ''}.cube`;
   fs.writeFileSync(path.join(TMP, cube), Grade.cube(Grade.grader(fix, look, made.plan.template.strength)));

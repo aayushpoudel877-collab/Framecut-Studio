@@ -51,4 +51,4 @@ function afterEffects(media, { w = 1080, h = 1920, seconds = 37.7 } = {}) {
   const app = { project: { activeItem: comp, file: null, numItems: 0, importFile: o => new FootageItem(o.fsName), items: { addFolder: name => { log.push(['bin', name]); return {}; }, addComp: (n, W, H, a, d, f) => { const c = new CompItem(n, W, H, d, f); log.push(['comp', c]); c.openInViewer = () => log.push(['open', c.list.length]); return c; } } }, beginUndoGroup: () => log.push(['undo start']), endUndoGroup: () => log.push(['undo end']) };
   return { run: load(app, { CompItem, FootageItem, ImportOptions: function (f) { return f; }, AlphaMode: { STRAIGHT: 1 }, ParagraphJustification: { CENTER_JUSTIFY: 1 } }), log, comp, name: 'AEFT', app };
 }
-module.exports = { premiere, afterEffects };
+module.exports = { premiere, afterEffects, load };

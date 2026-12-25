@@ -68,8 +68,8 @@ input[type=checkbox] { width: 16px; height: 16px; accent-color: var(--play); }
 /* transitions and sounds */
 .cats { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 12px; }
 .cats button { min-height: 28px; padding: 2px 10px; border-color: transparent; background: none; color: var(--soft); }
-.cats button[aria-pressed=true], #wide[aria-pressed=true] { background: var(--raise); color: var(--text); }
-#wide[aria-pressed=true] { border-color: var(--play); }
+.cats button[aria-pressed=true], .transport [aria-pressed=true] { background: var(--raise); color: var(--text); }
+.transport [aria-pressed=true] { border-color: var(--play); }
 #options input[type=color] { width: 40px; }
 #options input[type=range] { width: 110px; }
 #options output { color: var(--text); min-width: 36px; font-variant-numeric: tabular-nums; }
@@ -110,3 +110,11 @@ input[type=checkbox] { width: 16px; height: 16px; accent-color: var(--play); }
 #fields input, #fields textarea, .cats input { width: 100%; min-height: 32px; padding: 4px 8px; font: inherit; color: var(--text); background: var(--raise); border: 1px solid var(--soft); border-radius: 4px; }
 #fields textarea { resize: vertical; }
 .cats input { width: 150px; min-height: 28px; margin-left: auto; }
+
+/* sliders and colours of a look */
+#fields.knobs { grid-template-columns: repeat(auto-fill, minmax(116px, 1fr)); gap: 2px 14px; }
+#fields.knobs label { gap: 0; }
+.knobs input[type=range] { min-height: 24px; margin: 0; padding: 0; border: 0; background: none; }
+.knobs input[type=color] { min-height: 28px; height: 28px; padding: 2px; }
+.knobs output { float: right; color: var(--text); font-variant-numeric: tabular-nums; }
+#words { width: 110px; min-height: 32px; padding: 4px 8px; font: inherit; color: var(--text); background: var(--raise); border: 1px solid var(--soft); border-radius: 4px; }

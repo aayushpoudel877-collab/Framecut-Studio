@@ -35,6 +35,13 @@ function wall(names, show, onPick) {
     return b;
   });
 }
+// The sliders and colours of a look. names: { id: [label, smallest, largest] }, colourNames: { id: label }
+function knobs(box, set, colours, names, colourNames) {
+  box.textContent = '';
+  const add = (name, input, change) => { const a = document.createElement('label'), s = document.createElement('span'), o = document.createElement('output'); s.textContent = name; if (input.type === 'range') o.textContent = input.value; s.append(o); a.append(s, input); box.append(a); input.oninput = () => { change(input.value); if (input.type === 'range') o.textContent = input.value; }; };
+  Object.keys(set).forEach(k => { const [name, lo, hi] = names[k], n = document.createElement('input'); Object.assign(n, { type: 'range', min: lo, max: hi, value: set[k] }); add(name, n, v => { set[k] = +v; }); });
+  Object.keys(colours).forEach(k => { const n = document.createElement('input'); Object.assign(n, { type: 'color', value: colours[k] }); add(colourNames[k], n, v => { colours[k] = v; }); });
+}
 const animateHover = ms => { if (hover) hover.draw((ms - hover.from) / 1000); };
 function soundMenu() {
   $('sound').add(new Option('None', ''));

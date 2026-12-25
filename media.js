@@ -1,4 +1,4 @@
-// Shared by the colour grade and auto-edit panels.
+// Shared by the panels that read footage.
 // ---------- reading footage ----------
 function pipe(args, onData, format = 'rawvideo') {
   return new Promise((ok, no) => {
@@ -9,6 +9,11 @@ function pipe(args, onData, format = 'rawvideo') {
     p.on('error', e => no(new Error(e.code === 'ENOENT' ? 'ffmpeg was not found. Run Install.bat again.' : e.message)));
     p.on('close', code => { job = null; stopped ? no(new Error('Cancelled.')) : code ? no(new Error(err.trim().split('\n').pop() || 'ffmpeg stopped')) : ok(); });
   });
+}
+async function* pictures(args, size) { // raw frames from ffmpeg, one at a time; it waits for us
+  const p = spawn(tools.ffmpeg, ['-v', 'error', ...args, '-f', 'rawvideo', '-'], { windowsHide: true, cwd: TMP }); let err = '', at = 0; const buf = Buffer.alloc(size);
+  p.stderr.on('data', d => { err = (err + d).slice(-1000); }); p.on('error', e => { err = e.message; });
+  try { for await (const d of p.stdout) for (let k = 0; k < d.length;) { const n = Math.min(size - at, d.length - k); d.copy(buf, at, k, k + n); at += n; k += n; if (at === size) { at = 0; yield buf; } } if (err) throw new Error(err.trim().split('\n').pop()); } finally { p.kill(); }
 }
 // What a file is: size as shown, length, sound, and the filter that brings its colours to normal video colours.
 async function facts(file) {
@@ -35,18 +40,19 @@ async function source(c, info) {
 // ---------- the person in the picture ----------
 // parts: [{ args, n }], one after another: args(w, h) are ffmpeg arguments that end in a filter graph with the output [p], n is how many frames to take.
 // place(f): which of those frames lie in frame f, bottom first, as { at, m }, where m puts a 1 by 1 square into the W by H frame. Without it, frame f is the whole picture.
-async function findPerson(parts, W, H, frames, place = f => [{ at: f, m: [W, 0, 0, H, 0, 0] }]) {
-  const k = 768 / Math.max(W, H), w = Math.round(W * k / 2) * 2, h = Math.round(H * k / 2) * 2, size = w * h, total = parts.reduce((a, p) => a + p.n, 0), name = 'u2net_human_seg.onnx';
-  const file = path.join(TMP, `person-${path.basename(location.pathname, '.html')}.gray`); // each panel has its own, so two can work at once
-  const model = [path.join(os.homedir(), '.cache', 'hyperframes', 'background-removal', 'models', name), path.join(os.homedir(), '.cache', 'caption-panel', name)].find((f, i) => i || fs.existsSync(f));
-  say('Finding the person', null);
+// who: 'person', or 'subject' for pets and products. grid: longest side of the cutout; a larger one has finer hair and takes longer.
+async function findPerson(parts, W, H, frames, place = f => [{ at: f, m: [W, 0, 0, H, 0, 0] }], { who = 'person', grid = 768 } = {}) {
+  const k = Math.min(1.2, grid / Math.max(W, H)), w = Math.round(W * k / 2) * 2, h = Math.round(H * k / 2) * 2, size = w * h, total = parts.reduce((a, p) => a + p.n, 0), looking = 'Finding the ' + who;
+  for (const f of fs.readdirSync(TMP)) if (/^person-.*\.gray$/.test(f)) try { const old = path.join(TMP, f); if (Date.now() - fs.statSync(old).mtimeMs > 864e5) fs.unlinkSync(old); } catch (e) { /* in use */ } // large files left by a crash
+  const file = path.join(TMP, `person-${process.pid}-${Date.now()}.gray`); // a new name each time, so two panels can work at once
+  say(looking, null);
   let bad = '', seen = 0;
   await new Promise((ok, no) => {
-    const p = job = spawn(tools.uv, ['run', '--no-project', '--python', '3.11', '--with', 'onnxruntime-directml==1.24.4', '--with', 'numpy', 'python', path.join(HERE, 'person.py'), model, w, h], { windowsHide: true });
+    const p = job = spawn(tools.uv, ['run', '--no-project', '--python', '3.11', '--with', 'onnxruntime-directml==1.24.4', '--with', 'numpy', 'python', path.join(HERE, 'person.py'), w, h, who], { windowsHide: true });
     const out = fs.createWriteStream(file); let err = '', got = 0, v = null, over = false;
     p.on('error', e => { over = true; no(new Error(e.code === 'ENOENT' ? 'uv was not found. Run Install.bat again.' : e.message)); });
-    p.stdin.on('error', () => {});
-    p.stdout.on('data', d => { got += d.length; say('Finding the person', got / (size * total)); }); p.stdout.pipe(out);
+    p.stdin.on('error', () => {}); out.on('error', e => { over = true; p.kill(); no(new Error(e.code === 'ENOSPC' ? 'the disk is full' : e.message)); });
+    p.stdout.on('data', d => { got += d.length; say(looking, got / (size * total)); }); p.stdout.pipe(out);
     p.stderr.on('data', d => { const m = /STATUS (.*)/.exec(d); if (m) say(m[1], null); else err = (err + d).slice(-1000); });
     out.on('close', () => { over = true; if (v) v.kill(); job = null; stopped ? no(new Error('Cancelled.')) : got >= size * total ? ok() : no(new Error(err.trim().split('\n').pop() || 'the person finder stopped')); });
     (async () => {
@@ -80,13 +86,13 @@ async function findPerson(parts, W, H, frames, place = f => [{ at: f, m: [W, 0, 
   const tops = [];
   for (let f = 0; f < frames; f += Math.max(5, Math.floor(frames / 200))) { cut(f); const d = ag.getImageData(0, 0, w, h).data; for (let y = 0; y < h; y++) { let sum = 0; for (let x = 0; x < w; x += 2) sum += d[(y * w + x) * 4 + 3]; if (sum / 255 > w * 0.05) { tops.push(y / h); break; } } }
   tops.sort((a, b) => a - b);
-  return { cut, close: () => fs.closeSync(fd), top: tops.length ? tops[Math.floor(tops.length / 2)] : null };
+  return { cut, close: () => { fs.closeSync(fd); fs.unlink(file, () => {}); }, top: tops.length ? tops[Math.floor(tops.length / 2)] : null };
 }
-// The person in frames f0 to f1 of the timeline, wherever the clips move, zoom or turn
-async function personUnder(info, f0, f1) {
+// The clips under frames f0 to f1 of the timeline, wherever they move, zoom or turn. colours: take the panel's graded copies too
+async function clipsUnder(info, f0, f1, colours) {
   const n = f1 - f0, clips = [];
-  for (const r of (await host(`cpUnder(${f0 / info.fps}, ${n}, ${1 / info.fps})`)).split('\n').filter(Boolean).map(l => l.split('\t'))) {
-    const c = { file: decodeURIComponent(r[0]), first: +r[1], from: +r[2], speed: +r[3], still: r[4] === '1', n: +r[5], v: r[6].split(' ').map(Number) };
+  for (const r of (await host(`cpUnder(${f0 / info.fps}, ${n}, ${1 / info.fps}, ${colours ? 1 : 0})`)).split('\n').filter(Boolean).map(l => l.split('\t'))) {
+    const c = { file: decodeURIComponent(r[0]), first: +r[1], from: +r[2], speed: +r[3], still: r[4] === '1', n: +r[5], v: r[6].split(' ').map(Number), start: +r[7], end: +r[8] };
     try { Object.assign(c, await facts(c.file)); } catch (e) { continue; } // a title or something else ffmpeg cannot open
     if (!c.clear) clips.push(c); // logos and other see-through files cover nobody
   }
@@ -98,11 +104,36 @@ async function personUnder(info, f0, f1) {
     let lo = -1, hi = -1; for (let f = c.first; f < c.first + c.n; f++) if (!hidden[f]) { if (lo < 0) lo = f; hi = f; }
     if (lo < 0) continue;
     for (let f = lo; f <= hi; f++) if (fills(spot(c, f))) hidden[f] = 1;
-    const len = hi - lo + 1, start = c.from + (lo - c.first) / info.fps * c.speed; seen.unshift({ c, lo, hi, base }); base += len;
-    parts.push({ n: len, args: (w, h) => [...(c.still ? ['-loop', '1', '-framerate', info.rate] : ['-ss', Math.max(0, start - 0.25 / info.fps).toFixed(4), '-t', (len / info.fps * c.speed + 1).toFixed(3)]), '-i', c.file, '-filter_complex', `[0:v:0]${c.hdr}setpts=PTS/${c.speed},fps=${info.rate}:start_time=0,scale=${w}:${h},setsar=1,tpad=stop_mode=clone:stop=-1[p]`] });
+    const len = hi - lo + 1, take = c.still ? Math.min(len, 6) : len, start = c.from + (lo - c.first) / info.fps * c.speed; base += take; // a photo is the same in every frame
+    const part = { c, lo, hi, base: base - take, n: take, args: (w, h) => [...(c.still ? ['-loop', '1', '-framerate', info.rate] : ['-ss', Math.max(0, start - 0.25 / info.fps).toFixed(4), '-t', (len / info.fps * c.speed + 1).toFixed(3)]), '-i', c.file, '-filter_complex', `[0:v:0]${c.hdr}setpts=PTS/${c.speed},fps=${info.rate}:start_time=0,scale=${w}:${h}:in_color_matrix=${c.matrix},setsar=1,tpad=stop_mode=clone:stop=-1[p]`] };
+    parts.push(part); seen.unshift(part);
   }
   if (!parts.length) throw new Error('there is no video under it that can be read');
-  return findPerson(parts, info.W, info.H, n, f => seen.filter(s => f >= s.lo && f <= s.hi).map(s => ({ at: s.base + f - s.lo, m: spot(s.c, f) })));
+  return { n, parts, spot, at: f => seen.filter(s => f >= s.lo && f <= s.hi), row: (s, f) => s.base + (s.c.still ? s.n - 1 : f - s.lo) }; // at(f): bottom first
+}
+// The person in those frames
+async function personUnder(info, f0, f1, how) {
+  const u = await clipsUnder(info, f0, f1);
+  return findPerson(u.parts, info.W, info.H, u.n, f => u.at(f).map(s => ({ at: u.row(s, f), m: u.spot(s.c, f) })), how);
+}
+// The picture in those frames, read forward only. at(f) gives a canvas, or the bytes as { data, W, H } when one clip fills the frame.
+async function pictureUnder(info, f0, f1) {
+  const { W, H } = info, u = await clipsUnder(info, f0, f1, true), cv = document.createElement('canvas'), g = (cv.width = W, cv.height = H, cv.getContext('2d'));
+  for (const s of u.parts) { // no larger than it is shown
+    let k = 0; for (let f = s.lo; f <= s.hi; f++) { const m = u.spot(s.c, f); k = Math.max(k, Math.hypot(m[0], m[1]) / s.c.w, Math.hypot(m[2], m[3]) / s.c.h); }
+    k = Math.min(1, k); s.w = Math.max(2, Math.round(s.c.w * k / 2) * 2); s.h = Math.max(2, Math.round(s.c.h * k / 2) * 2); s.have = s.lo - 1;
+    s.feed = pictures([...s.args(s.w, s.h), '-map', '[p]', '-frames:v', s.n, '-pix_fmt', 'rgba'], s.w * s.h * 4); s.tile = document.createElement('canvas'); s.tile.width = s.w; s.tile.height = s.h;
+  }
+  return {
+    clips: u.parts.map(s => s.c), close: () => u.parts.forEach(s => s.feed.return()),
+    async at(f) {
+      const on = u.at(f); for (const s of on) while (s.have < f) { const r = await s.feed.next(); s.have++; if (!r.done) s.raw = r.value; else if (!s.raw) throw new Error('No picture could be read from ' + path.basename(s.c.file)); }
+      const m = on.length === 1 && u.spot(on[0].c, f); if (m && [W, 0, 0, H, 0, 0].every((x, i) => Math.abs(m[i] - x) < 0.6)) return { data: new Uint8Array(on[0].raw.buffer, on[0].raw.byteOffset, on[0].raw.length), W: on[0].w, H: on[0].h };
+      g.setTransform(1, 0, 0, 1, 0, 0); g.fillRect(0, 0, W, H); g.imageSmoothingQuality = 'high';
+      for (const s of on) { s.tile.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(s.raw.buffer, s.raw.byteOffset, s.raw.length), s.w, s.h), 0, 0); g.setTransform(...u.spot(s.c, f)); g.drawImage(s.tile, 0, 0, 1, 1); }
+      return cv;
+    },
+  };
 }
 // Never stops the work: when nobody can be found, personNote says why and the caller draws in front
 let personNote = '';
@@ -125,6 +156,32 @@ async function tuck(info, f0, n, draw, lift) {
     await draw(bg, f); g.clearRect(0, 0, W, H); g.drawImage(back, 0, dy);
     g.save(); g.globalCompositeOperation = 'destination-out'; g.imageSmoothingQuality = 'high'; g.drawImage(person.cut(f), 0, 0, W, H); g.restore();
   };
+}
+// The person as a black and white clip, to cut other layers with
+async function personMatte(info, file, n, person) {
+  const c = document.createElement('canvas'), k = (c.width = info.W, c.height = info.H, c.getContext('2d'));
+  await writeClip(info, file, 0, n, (g, f) => {
+    k.globalCompositeOperation = 'copy'; k.fillStyle = '#fff'; k.fillRect(0, 0, info.W, info.H); k.globalCompositeOperation = 'destination-in'; k.imageSmoothingQuality = 'high'; k.drawImage(person.cut(f), 0, 0, info.W, info.H);
+    g.fillStyle = '#000'; g.fillRect(0, 0, info.W, info.H); g.drawImage(c, 0, 0);
+  }, 'Cutting out the person', true);
+}
+// The frame under the playhead
+const playhead = async info => Math.min(Math.floor(+(await host('cpAt()')).split('\t')[0] * info.fps + 0.01), Math.ceil(info.length * info.fps) - 1);
+// What pictureUnder gives, on a canvas no larger than side
+function toCanvas(p, side = 1e9) {
+  let from = p; if (p.data) { from = document.createElement('canvas'); from.width = p.W; from.height = p.H; from.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(p.data), p.W, p.H), 0, 0); }
+  const k = Math.min(1, side / Math.max(from.width, from.height)), c = document.createElement('canvas'), g = c.getContext('2d'); c.width = Math.round(from.width * k); c.height = Math.round(from.height * k); g.imageSmoothingQuality = 'high'; g.drawImage(from, 0, 0, c.width, c.height); return c;
+}
+// A photo or video chosen by the user, one frame at a time. Short videos start again. side: longest side needed
+async function mediaFrames(file, rate, side) {
+  const v = await facts(file), photo = /\.(png|jpe?g|webp|bmp|tiff?)$/i.test(file), k = Math.min(1, side / Math.max(v.w, v.h)), w = Math.max(2, Math.round(v.w * k / 2) * 2), h = Math.max(2, Math.round(v.h * k / 2) * 2), c = document.createElement('canvas'), g = (c.width = w, c.height = h, c.getContext('2d'));
+  const feed = pictures([...(photo ? [] : ['-stream_loop', '-1']), '-i', file, '-an', '-vf', `${v.hdr}${photo ? '' : `fps=${rate},`}scale=${w}:${h}:in_color_matrix=${v.matrix}`, ...(photo ? ['-frames:v', '1'] : []), '-pix_fmt', 'rgba'], w * h * 4); let have = -1;
+  return { close: () => feed.return(), async at(f) { while (have < (photo ? 0 : f)) { const r = await feed.next(); have++; if (r.done) break; g.putImageData(new ImageData(new Uint8ClampedArray(r.value.buffer, r.value.byteOffset, r.value.length), w, h), 0, 0); } return c; } };
+}
+// Lets the user choose a photo or video. Gives { path, pic } with its first frame, or nothing
+async function pickMedia() {
+  const [file] = await ask('Choose a picture or video', 'Pictures and videos:*.png;*.jpg;*.jpeg;*.webp;*.bmp;*.mp4;*.mov;*.m4v;*.mkv;*.webm,All files:*.*', false); if (!file) return null;
+  const m = await mediaFrames(file, 30, 640); try { return { path: file, pic: toCanvas(await m.at(0)) }; } finally { m.close(); }
 }
 // Where the person stands, as { x, chin, half width } in parts of the frame, smoothed over about a second so a ring around them glides
 function seats(person, frames, fps) {

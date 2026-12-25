@@ -40,11 +40,6 @@ function frame(ms) {
   requestAnimationFrame(frame);
 }
 
-function sendJson(name, data) {
-  const file = path.join(TMP, name + '.json');
-  fs.writeFileSync(file, JSON.stringify(data));
-  return JSON.stringify(file);
-}
 $('add').onclick = () => busy(async () => {
   say('Reading the timeline', null);
   const e = E[now], o = opts(), info = await readTimeline(), [head, end] = (await host('cpAt()')).split('\t').map(Number);
