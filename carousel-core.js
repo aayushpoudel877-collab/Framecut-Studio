@@ -4,12 +4,13 @@
   const rand = n => { const x = Math.sin(n * 127.1 + 11.7) * 43758.5453; return x - Math.floor(x); };
   // place(u, i, m, t): u is how far card i is from the front one, m how many cards. Gives x y z, turns rx ry rz, bend (radius), a (opacity). Sizes are in card widths.
   // cam: distance, tilt down, turn, roll in degrees
-  const ring = (r, o = {}) => (u, i, m) => { const a = u / m * TAU, R = r * Math.max(m, 5) / TAU; return Object.assign({ x: Math.sin(a) * R, z: (Math.cos(a) - 1) * R, ry: a, bend: o.flat ? 0 : R }, o.up ? { y: o.up(u, i, m) } : {}); };
+  // R on a layout: it circles around an axis this far behind the front card, so a person can stand in the middle
+  const ring = (r, o = {}) => Object.assign((u, i, m) => { const a = u / m * TAU, R = r * Math.max(m, 5) / TAU; return Object.assign({ x: Math.sin(a) * R, z: (Math.cos(a) - 1) * R, ry: a, bend: o.flat ? 0 : R }, o.up ? { y: o.up(u, i, m) } : {}); }, { R: m => r * Math.max(m, 5) / TAU });
   const inside = (u, i, m) => { const R = 1.12 * m / TAU, a = u / m * TAU; return { x: Math.sin(a) * R, z: R * (1 - Math.cos(a)), ry: -a, bend: -R, a: clamp((Math.cos(a) + 0.2) * 3) }; };
   const wheel = r => (u, i, m) => { const a = u / m * TAU, R = r * Math.max(m, 5) / TAU; return { y: -Math.sin(a) * R, z: (Math.cos(a) - 1) * R, rx: a }; };
   const flow = (turn, near, gap) => u => { const c = clamp(u, -1, 1); return { x: c * near + (u - c) * gap, z: -Math.abs(c) * 0.8 - Math.max(0, Math.abs(u) - 1) * 0.12, ry: -c * turn }; };
   const line = o => (u, i, m, t) => { const z = o.z ? o.z(u, t) : 0, y = o.y ? o.y(u, t) : 0; return { x: u * o.gap, y, z, ry: o.ry ? o.ry(u, t) : 0, rz: o.rz ? o.rz(u, t) : 0, rx: o.rx ? o.rx(u, t) : 0 }; };
-  const spiral = (rise, r, step) => u => ({ x: Math.sin(u * step) * r, z: (Math.cos(u * step) - 1) * r, y: -u * rise, ry: u * step, bend: r });
+  const spiral = (rise, r, step) => Object.assign(u => ({ x: Math.sin(u * step) * r, z: (Math.cos(u * step) - 1) * r, y: -u * rise, ry: u * step, bend: r }), { R: () => r });
   const wall = (rows, gap, o = {}) => (u, i, m, t, s) => { const cols = m / rows, row = i % rows, col = Math.floor(i / rows), d = row % 2 ? -1 : 1, q = mod(col + d * s + cols / 2, cols) - cols / 2; return { x: q * gap, y: ((rows - 1) / 2 - row) * o.high, z: o.bow ? -q * q * o.bow : 0, ry: o.bow ? -q * o.bow * -1.6 : 0, a: clamp((cols / 2 - Math.abs(q)) * 2.5) }; };
   const deck = (dir, lift) => u => u < 0 ? { x: dir ? u * 2.6 * dir : 0, y: dir ? 0 : -u * 3, rz: -u * 0.5 * (dir || 0), z: 0.3 * Math.sin(-u * Math.PI), a: clamp(1 + u * 1.3) } : { y: u * lift, z: -u * 0.42, x: 0, a: clamp(4.5 - u) };
   const T = (cat, name, min, place, cam, o) => Object.assign({ cat, name, min, place, cam, speed: 0.5 }, o);
@@ -37,14 +38,14 @@
   const move = (x, y, z) => [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, x, y, z, 1];
 
   const VS = `#version 300 es
-in vec2 p; uniform mat4 M, P; uniform vec2 size; uniform float bend, mirror, floorY; out vec2 uv; out vec3 N, W;
+in vec2 p; uniform mat4 M, P; uniform vec2 size; uniform float bend, mirror, floorY; uniform vec4 plane; out vec2 uv; out vec3 N, W; out float side;
 void main() { vec2 q = p * size * .5; vec3 v = vec3(q, 0.), n = vec3(0., 0., 1.);
   if (abs(bend) > .01) { float a = q.x / bend; v = vec3(sin(a) * bend, q.y, (cos(a) - 1.) * bend); n = vec3(sin(a), 0., cos(a)); }
-  vec4 w = M * vec4(v, 1.); N = mat3(M) * n; if (mirror > .5) w.y = 2. * floorY - w.y; W = w.xyz; uv = p * .5 + .5; gl_Position = P * w; }`;
+  vec4 w = M * vec4(v, 1.); N = mat3(M) * n; side = dot(plane, w); if (mirror > .5) w.y = 2. * floorY - w.y; W = w.xyz; uv = p * .5 + .5; gl_Position = P * w; }`;
   const FS = `#version 300 es
-precision highp float; in vec2 uv; in vec3 N, W; out vec4 o; uniform sampler2D tex; uniform vec2 size, crop; uniform float radius, alpha, blur, mirror, floorY, time, shine; uniform int kind;
+precision highp float; in vec2 uv; in vec3 N, W; in float side; out vec4 o; uniform float part; uniform sampler2D tex; uniform vec2 size, crop; uniform float radius, alpha, blur, mirror, floorY, time, shine; uniform int kind;
 float box(vec2 q, vec2 b, float r) { vec2 d = abs(q) - b + r; return length(max(d, 0.)) + min(max(d.x, d.y), 0.) - r; }
-void main() { vec2 q = (uv - .5) * size; vec3 n = normalize(N); bool back = gl_FrontFacing; if (mirror > .5) back = !back; if (back) n = -n;
+void main() { if (part * side < 0.) discard; vec2 q = (uv - .5) * size; vec3 n = normalize(N); bool back = gl_FrontFacing; if (mirror > .5) back = !back; if (back) n = -n;
   float aa = max(fwidth(q.x), fwidth(q.y)) + blur * .006, d = box(q, size * .5 - aa, radius), rim = kind == 0 ? 0. : kind == 2 ? .05 : .045, inner = box(q, size * .5 - rim - aa, max(radius - rim, .005));
   float cover = 1. - smoothstep(-aa, aa, d), pic = 1. - smoothstep(-aa, aa, inner);
   vec2 s = kind == 0 ? uv : (q / (size - 2. * rim)) + .5; if (back) s.x = 1. - s.x; s = (s - .5) * crop + .5; s.y = 1. - s.y;
@@ -63,7 +64,7 @@ void main() { vec2 q = (uv - .5) * size; vec3 n = normalize(N); bool back = gl_F
     const build = (type, src) => { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s)); return s; };
     const pr = gl.createProgram(); gl.attachShader(pr, build(gl.VERTEX_SHADER, VS)); gl.attachShader(pr, build(gl.FRAGMENT_SHADER, FS)); gl.linkProgram(pr); if (!gl.getProgramParameter(pr, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(pr)); gl.useProgram(pr);
     const strip = []; for (let i = 0; i <= 32; i++) strip.push(i / 16 - 1, -1, i / 16 - 1, 1); gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(strip), gl.STATIC_DRAW); const loc = gl.getAttribLocation(pr, 'p'); gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
-    const U = {}; ['M', 'P', 'size', 'bend', 'mirror', 'floorY', 'crop', 'radius', 'alpha', 'blur', 'time', 'shine', 'kind'].forEach(n => { U[n] = gl.getUniformLocation(pr, n); }); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+    const U = {}; ['M', 'P', 'size', 'bend', 'mirror', 'floorY', 'crop', 'radius', 'alpha', 'blur', 'time', 'shine', 'kind', 'plane', 'part'].forEach(n => { U[n] = gl.getUniformLocation(pr, n); }); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     let tex = [];
     function photo(i, img) { // an image, canvas or decoded frame
       const t = tex[i] = tex[i] || { id: gl.createTexture() }; t.w = img.width; t.h = img.height; gl.bindTexture(gl.TEXTURE_2D, t.id); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img); gl.generateMipmap(gl.TEXTURE_2D);
@@ -71,14 +72,20 @@ void main() { vec2 q = (uv - .5) * size; vec3 n = normalize(N); bool back = gl_F
     }
     const clear = () => { tex.forEach(t => gl.deleteTexture(t.id)); tex = []; };
     // o: { speed, stop, zoom, tilt, spin, shape (width / height), corner, kind, mirror, blur }
-    function draw(T, t, o) {
+    // seat: a person in the middle, as { x, chin, half } in parts of the frame. part: -1 draws what is behind them, 1 what is in front, 0 everything
+    function draw(T, t, o, seat, part = 0) {
       const W = canvas.width, H = canvas.height; gl.viewport(0, 0, W, H); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT); if (!tex.length) return;
       const w = Math.min(1, o.shape * 1.28), h = w / o.shape, [dist, tilt, yaw, roll] = T.cam, unit = Math.min(H, W * (T.tall ? 1.78 : 1.5)), f = 2.9 * o.zoom, near = 0.1, far = 60;
       const P = [f * unit / W, 0, 0, 0, 0, f * unit / H, 0, 0, 0, 0, (far + near) / (near - far), -1, 0, 0, 2 * far * near / (near - far), 0], R = Math.PI / 180;
-      const G = mul(move(0, 0, -dist), mul(turn(2, roll * R), mul(turn(0, (tilt + o.tilt) * R), turn(1, (yaw + o.spin) * R))));
+      let G = mul(move(0, 0, -dist), mul(turn(2, roll * R), mul(turn(0, (tilt + o.tilt) * R), turn(1, (yaw + o.spin) * R)))), plane = [0, 0, 0, 0];
+      if (seat) { // turn around the person, wide enough for the body, with the front cards just under the chin
+        const r = T.place.R(T.cube ? 4 : Math.max(T.min, tex.length)), D = dist + r, a = (Math.max(tilt, 13) + o.tilt) * R, wide = clamp(seat.half * 1.2, 0.24, 0.5) * 2 * D / r, lean = mul(turn(2, roll * R), turn(0, a)), up = h / 2 * Math.cos(a) - r * Math.sin(a), px = wide * o.zoom * W / H;
+        P[0] = wide * o.zoom; P[5] = px; P[8] = 1 - 2 * seat.x; P[9] = 2 * (seat.chin + 0.015) - 1 + (T.cat === 'Rings' ? px * up / (D - r * Math.cos(a) - h / 2 * Math.sin(a)) : 0);
+        G = mul(move(0, 0, -D), mul(lean, mul(turn(1, (yaw + o.spin) * R), move(0, 0, r)))); plane = [lean[8], lean[9], lean[10], lean[10] * D];
+      }
       const list = cards(T, tex.length, t, o).filter(c => c.a > 0.004).map(c => { const M = mul(G, mul(move(c.x, c.y, c.z), mul(turn(1, c.ry), mul(turn(0, c.rx), turn(2, c.rz))))); return Object.assign(c, { M, far: M[14] }); }).filter(c => c.far < -0.35).sort((a, b) => a.far - b.far);
       const low = -h / 2 - 0.04, front = Math.max(...list.map(c => c.far));
-      gl.uniformMatrix4fv(U.P, false, new Float32Array(P)); gl.uniform1f(U.time, t); gl.uniform1f(U.shine, 1); gl.uniform1i(U.kind, o.kind); gl.uniform1f(U.floorY, low);
+      gl.uniformMatrix4fv(U.P, false, new Float32Array(P)); gl.uniform1f(U.time, t); gl.uniform1f(U.shine, 1); gl.uniform1i(U.kind, o.kind); gl.uniform4f(U.plane, ...plane); gl.uniform1f(U.part, part); gl.uniform1f(U.floorY, low);
       const pass = m => list.forEach(c => { const q = tex[c.photo], k = c.k, cw = w * k, ch = h * k, own = q.w / q.h, crop = own > o.shape ? [o.shape / own, 1] : [1, own / o.shape]; gl.bindTexture(gl.TEXTURE_2D, q.id); gl.uniform1f(U.mirror, m); gl.uniformMatrix4fv(U.M, false, c.M); gl.uniform2f(U.size, cw, ch); gl.uniform2f(U.crop, ...crop); gl.uniform1f(U.radius, o.corner * Math.min(cw, ch) * 0.5); gl.uniform1f(U.bend, c.bend); gl.uniform1f(U.alpha, c.a * clamp((-c.far - 0.35) * 1.6)); gl.uniform1f(U.blur, Math.min(6, o.blur * Math.max(0, Math.abs(front - c.far) - 0.35) * 1.5)); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 66); });
       if (o.mirror) pass(1); pass(0);
     }

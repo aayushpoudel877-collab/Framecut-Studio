@@ -126,6 +126,19 @@ async function tuck(info, f0, n, draw, lift) {
     g.save(); g.globalCompositeOperation = 'destination-out'; g.imageSmoothingQuality = 'high'; g.drawImage(person.cut(f), 0, 0, W, H); g.restore();
   };
 }
+// Where the person stands, as { x, chin, half width } in parts of the frame, smoothed over about a second so a ring around them glides
+function seats(person, frames, fps) {
+  const step = Math.max(5, Math.floor(frames / 200)), list = [], mid = a => a.slice().sort((p, q) => p - q)[a.length >> 1];
+  for (let f = 0; f < frames; f += step) {
+    const c = person.cut(f), w = c.width, h = c.height, d = c.getContext('2d').getImageData(0, 0, w, h).data, rows = []; let mass = 0, sum = 0;
+    for (let y = 0; y < h; y++) { let n = 0; for (let x = 0; x < w; x++) if (d[(y * w + x) * 4 + 3] > 128) { n++; sum += x; } mass += n; rows.push(n / w); }
+    if (mass < w * h * 0.01) continue;
+    const most = rows.slice().sort((a, b) => a - b)[Math.floor(h * 0.95)]; list.push({ f, x: sum / mass / w, chin: Math.min(0.8, rows.findIndex(v => v >= most * 0.72) / h), half: most / 2 }); // the shoulders start where the body gets wide
+  }
+  if (!list.length) return () => ({ x: 0.5, chin: 0.6, half: 0.3 });
+  const half = mid(list.map(s => s.half));
+  return f => { let k = 0, x = 0, chin = 0; for (const s of list) { const g = Math.exp(-(((s.f - f) / fps) ** 2) * 2) + 1e-9; k += g; x += s.x * g; chin += s.chin * g; } return { x: x / k, chin: chin / k, half }; };
+}
 const behindHeight = p => p.top === null ? 0.4 : Math.max(0.14, Math.min(0.6, p.top + 0.035));
 // Draws captions with the person in front. mode: 'all' words behind, or only the 'key' word.
 function drawBehind(r, mode, person, W, H) {

@@ -7,9 +7,16 @@ Carousel.MATERIALS.forEach((m, i) => $('kind').add(new Option(m, i)));
 
 function show(g, W, H, t, sec, opts) {
   if (small.width !== W || small.height !== H) { small.width = W; small.height = H; }
-  eye.draw(t, sec, opts);
   if ($('behind').value) { g.fillStyle = backdrop(g, W, H); g.fillRect(0, 0, W, H); } else { g.fillStyle = '#3a3a3a'; g.fillRect(0, 0, W, H); g.fillStyle = '#444444'; for (let y = 0; y < H; y += 20) for (let x = (y / 20 % 2) * 20; x < W; x += 40) g.fillRect(x, y, 20, 20); }
-  g.drawImage(small, 0, 0);
+  const mode = opts === o ? $('person').value : '', seat = mode === 'around' ? { x: 0.5, chin: 0.56, half: W < H ? 0.32 : 0.12 } : null;
+  eye.draw(t, sec, opts, seat, seat ? -1 : 0); g.drawImage(small, 0, 0);
+  if (mode) standIn(g, W, H);
+  if (seat) { eye.draw(t, sec, opts, seat, 1); g.drawImage(small, 0, 0); }
+}
+// A plain head and shoulders in the preview, where the person will be
+function standIn(g, W, H) {
+  const u = Math.min(W, H * 0.5625), x = W / 2, y = H * 0.56; g.fillStyle = '#8d97a5'; g.beginPath(); g.ellipse(x, y - u * 0.15, u * 0.115, u * 0.15, 0, 0, 7); g.fill();
+  g.beginPath(); g.rect(x - u * 0.05, y - u * 0.05, u * 0.1, u * 0.15); g.moveTo(x - u * 0.31, y + u * 0.32); g.ellipse(x, y + u * 0.32, u * 0.31, u * 0.27, 0, Math.PI, 0); g.lineTo(x + u * 0.31, H); g.lineTo(x - u * 0.31, H); g.fill();
 }
 function backdrop(g, W, H) { const f = g.createRadialGradient(W / 2, H * 0.42, 0, W / 2, H / 2, Math.hypot(W, H) * 0.6), c = $('a').value, up = [1, 3, 5].map(i => Math.min(255, parseInt(c.slice(i, i + 2), 16) + 46)); f.addColorStop(0, `rgb(${up})`); f.addColorStop(1, c); return f; }
 
@@ -17,8 +24,10 @@ const tiles = wall(T.map(t => t.name), (i, g, W, H, sec) => { if (!eye.count) fo
 filter($('cats'), new Set(T.map(t => t.cat)), n => tiles.forEach((b, i) => { b.hidden = n !== 'All' && T[i].cat !== n; }));
 function choose(i) { // a new layout keeps the card look
   now = i; const keep = { shape: o.shape, corner: o.corner, kind: o.kind, mirror: o.mirror, blur: o.blur }; o = Object.assign(Carousel.start(T[i]), keep);
-  tiles.forEach((b, k) => b.setAttribute('aria-pressed', k === i)); NAMES.forEach(n => { $(n).value = o[n]; }); $('stop').checked = o.stop; $('where').textContent = T[i].name; from = performance.now();
+  tiles.forEach((b, k) => b.setAttribute('aria-pressed', k === i)); NAMES.forEach(n => { $(n).value = o[n]; }); $('stop').checked = o.stop; ring(); $('where').textContent = T[i].name; from = performance.now();
 }
+// Only layouts that turn around a middle can go around someone
+function ring() { const can = !!T[now].place.R; $('person').options[1].disabled = !can; $('person').options[1].text = can ? 'Cards go around them' : 'Around them (rings and spirals only)'; if (!can && $('person').value === 'around') $('person').value = 'behind'; }
 NAMES.forEach(n => { $(n).oninput = () => { o[n] = +$(n).value; }; });
 $('kind').onchange = () => { o.kind = +$('kind').value; }; $('shape').onchange = () => { o.shape = +$('shape').value; }; $('stop').onchange = () => { o.stop = $('stop').checked; }; $('mirror').onchange = () => { o.mirror = $('mirror').checked; };
 $('behind').onchange = () => { $('a').hidden = !$('behind').value; };
@@ -67,11 +76,21 @@ $('add').onclick = () => busy(async () => {
       if (!list.length) throw new Error('Could not open ' + path.basename(photos[i].file)); big.photo(i, await load(list[0])); if (list.length > 1) clips.push([i, list]);
     }
     const file = path.join(outFolder(info, 'Carousels'), stampName(t.name) + '.mov');
+    const mode = $('person').value; let at = 0, seat = null, half = 0;
     const draw = async (g, f) => {
-      if (f) await Promise.all(clips.map(async ([i, list]) => big.photo(i, await load(list[f % list.length])))); // short videos start again
-      big.draw(t, f / info.fps, opts); g.clearRect(0, 0, info.W, info.H); if (solid) { g.fillStyle = backdrop(g, info.W, info.H); g.fillRect(0, 0, info.W, info.H); } g.drawImage(cv, 0, 0);
+      if (f !== at) { at = f; await Promise.all(clips.map(async ([i, list]) => big.photo(i, await load(list[f % list.length])))); } // short videos start again
+      big.draw(t, f / info.fps, opts, seat && seat(f), half); if (half < 1) g.clearRect(0, 0, info.W, info.H); if (solid && half < 1) { g.fillStyle = backdrop(g, info.W, info.H); g.fillRect(0, 0, info.W, info.H); } g.drawImage(cv, 0, 0);
     };
-    personNote = ''; const paint = $('person').checked ? await tuck(info, first, n, draw, !solid) : draw;
+    personNote = ''; let paint = draw;
+    if (mode === 'behind') paint = await tuck(info, first, n, draw, !solid);
+    const person = mode === 'around' && await tryPerson(() => personUnder(info, first, first + n));
+    if (person) { // the far cards, then the hole where the person shows through, then the near cards
+      seat = seats(person, n, info.fps);
+      paint = async (g, f) => {
+        half = -1; await draw(g, f); g.save(); g.globalCompositeOperation = 'destination-out'; g.imageSmoothingQuality = 'high'; g.drawImage(person.cut(f), 0, 0, info.W, info.H); g.restore();
+        half = 1; await draw(g, f);
+      };
+    }
     await writeClip(info, file, 0, n, paint, 'Drawing the carousel', solid && paint === draw);
     await files([[file, first / info.fps, n / info.fps, 'video']]);
     say(`${t.name} added on the top track.` + personNote);

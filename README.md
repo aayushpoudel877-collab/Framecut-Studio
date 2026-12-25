@@ -152,7 +152,7 @@ Numbers are written the way you type them: `Rs. 1,25,000` counts up with the sam
 
 ### Put it behind the person
 
-Tick **Behind the person** before you press **Add at playhead**. It is in **Animated Graphics**, **3D Carousel** and **Effects**. The person is cut out for you, the background stays see-through, and nothing has to be masked by hand.
+Tick **Behind the person** before you press **Add at playhead**. It is in **Animated Graphics** and **Effects**. In **3D Carousel** set **Person** to **Cards stay behind them**. The person is cut out for you, the background stays see-through, and nothing has to be masked by hand.
 
 Graphs, titles and carousels move up by themselves, so that they look out from behind the head. If you set **Down** yourself, your height is kept. The notes under "Put captions behind the person" apply here too. In **Effects** the tick box is hidden for effects that change the clip itself.
 
@@ -166,6 +166,15 @@ A carousel with **Background** set to a colour replaces the room behind the pers
 4. Press **Add at playhead**.
 
 Videos play inside their cards without sound, and start again if they are shorter than the carousel.
+
+### Put a person in the middle of the ring
+
+1. Put the playhead over a clip with one person in it.
+2. Pick a layout from **Rings** or **Spirals**, such as **Classic ring** or **Wide orbit**.
+3. Set **Person** to **Cards go around them**. The preview shows a grey figure where the person will be.
+4. Press **Add at playhead**.
+
+The far cards pass behind the person and the near cards pass in front. The ring is made as wide as the person, sits under the chin so that the face stays clear, and follows the person if they move. **Zoom** makes the ring wider, and **Tilt** shows it more from above. Spirals pass in front of the face at times. **Inside the ring**, **Rolling wheel**, **Double spiral** and the layouts outside these two groups can only stay behind the person.
 
 ## Grade colours
 
