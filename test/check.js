@@ -104,8 +104,17 @@ assert(G.luma(...grey(darkShot, [0.12, 0.12, 0.12])) > 0.2, 'a dark shot is lift
 for (const l of G.LOOKS) { const fn = G.grader(good, l, 1); let was = -1; for (let i = 0; i <= 32; i++) { const c = fn(i / 32, i / 32, i / 32); assert(c.every(v => v >= 0 && v <= 1), l.name); assert(G.luma(...c) >= was - 1e-6, l.name + ' reverses brightness'); was = G.luma(...c); } }
 assert.strictEqual(G.cube((r, g, b) => [r, g, b], 3).split('\n')[2], '0.50000 0.00000 0.00000', 'red changes fastest');
 p = premiere([{ file: __filename }, { file: __filename, from: 5 }], { seconds: 10, tracks: 2, usedTracks: 1, real: true });
-p.video[1].clips.push({ projectItem: { getMediaPath: () => 'C:\\x\\Captions\\a.mov' }, start: { seconds: 0 }, end: { seconds: 9 }, components: { numItems: 0 } }); p.video[1].clips.numItems = 1;
-const feet = ok(p.run('cpFootage()')).split('\n').map(l => l.split('\t')); assert.strictEqual(feet.length, 3, 'captions are not footage'); assert.strictEqual(+feet[2][4], 5); assert.deepStrictEqual(feet[2].slice(5).map(Number), [1, 1, 0.5, 0.5, 0.5, 0.5, 0]);
+p.video[1].clips.push({ projectItem: { getMediaPath: () => 'C:\\x\\Captions\\a.mov' }, start: { seconds: 0 }, end: { seconds: 9 }, inPoint: { seconds: 0 }, components: { numItems: 0 } }); p.video[1].clips.numItems = 1;
+const feet = ok(p.run('cpFootage()')).split('\n').map(l => l.split('\t')); assert.strictEqual(feet.length, 3, 'captions are not footage'); assert.strictEqual(+feet[2][4], 5);
+{ // what is under a graphic: every frame knows where the clip is
+  const under = ok(p.run('cpUnder(4, 4, 0.5)')).split('\n').map(l => l.split('\t')), near = (a, b) => a.split(' ').map(Number).forEach((v, i) => assert(Math.abs(v - b[i]) < 0.001, a));
+  assert.deepStrictEqual(under.map(r => [r[1], r[3], r[4], r[5]].map(Number)), [[0, 1, 0, 2], [2, 1, 0, 2]]); assert(Math.abs(under[1][2] - 5) < 0.01); near(under[0][6], [1, 0, 0, 1, 540, 960, 0.5, 0.5]);
+  const q = p.video[0].clips[0].components[1].properties; q[1].v = 200; q[4].vary = true; q[4].keys = [[4, 0], [4.5, 90]];
+  const v = ok(p.run('cpUnder(4, 2, 0.5)')).split('\t')[6].split(' '); assert.strictEqual(v.length, 16); near(v.slice(0, 8).join(' '), [2, 0, 0, 2, 540, 960, 0.5, 0.5]); near(v.slice(8).join(' '), [0, 2, -2, 0, 540, 960, 0.5, 0.5]);
+  q[1].v = 100; q[4].vary = false; q[4].keys = [];
+  const a3 = afterEffects([{ file: 'a', start: 0, end: 5 }], { seconds: 10 }), l = a3.comp.list[0], up = a3.run('app.project.activeItem').layers.addNull(), t = up.property('ADBE Transform Group');
+  t.property('ADBE Scale').value = [50, 50]; t.property('ADBE Rotate Z').value = 90; l.parent = up; l.property('ADBE Transform Group').property('ADBE Position').value = [640, 960]; near(ok(a3.run('cpUnder(1, 3, 0.1)')).split('\t')[6], [0, 0.5, -0.5, 0, 540, 1010, 0.5, 0.5]);
+}
 const src = p.video[0].clips[1].components[1].properties; src[1].v = 140; src[4].vary = true; src[4].keys = [[6, 0], [7, 9]];
 fs.writeFileSync(tmp, JSON.stringify([{ id: 0, path: __filename, start: 0, end: 5 }, { id: 0, path: __filename, start: 5, end: 10 }]));
 ok(p.run(`cpGraded(${T})`)); assert.strictEqual(p.video.numTracks, 3); assert.strictEqual(p.video[1].clips.numItems, 2, 'new track sits between footage and captions'); assert(/Captions/.test(p.video[2].clips[0].projectItem.getMediaPath()));

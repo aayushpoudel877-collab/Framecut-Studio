@@ -279,21 +279,6 @@ function drawAdjust() {
 }
 
 // ---------- add ----------
-// The footage as it sits on the timeline, small, for finding the person
-async function personUnder(info, f0, f1) {
-  const a = f0 / info.fps, b = f1 / info.fps, clips = (await host('cpFootage()')).split('\n').slice(1).map(l => l.split('\t')).map(r => ({ file: decodeURIComponent(r[1]), start: +r[2], end: +r[3], from: +r[4], sx: +r[5], sy: +r[6], x: +r[7], y: +r[8], ax: +r[9], ay: +r[10], moves: r[11] === '1' })).filter(c => c.start < b && c.end > a).reverse();
-  if (!clips.length) throw new Error('There is no video under these captions to find a person in.');
-  if (clips.some(c => c.moves)) throw new Error('A clip under the captions turns or has moving Position or Scale, so the person cannot be followed. Add these captions before the movement, or set Depth to in front.');
-  return findPerson((w, h) => {
-    const k = w / info.W, args = [], g = [`color=c=black:s=${w}x${h}:r=${info.rate}:d=${b - a}[b0]`];
-    clips.forEach((c, i) => {
-      const s = Math.max(c.start, a), e = Math.min(c.end, b);
-      args.push('-ss', Math.max(0, c.from + s - c.start).toFixed(4), '-t', (e - s + 0.1).toFixed(4), '-i', c.file);
-      g.push(`[${i}:v:0]fps=${info.rate},scale=w=ceil(iw*${k * c.sx}/2)*2:h=ceil(ih*${k * c.sy}/2)*2,setpts=PTS-STARTPTS+${s - a}/TB[c${i}]`, `[b${i}][c${i}]overlay=x=${c.x * w}-${c.ax}*w:y=${c.y * h}-${c.ay}*h:enable='between(t,${s - a - 0.001},${e - a - 0.001})':eof_action=repeat[b${i + 1}]`);
-    });
-    return [...args, '-filter_complex', g.join(';') + `;[b${clips.length}]null[p]`];
-  }, info.W, info.H, f1 - f0);
-}
 $('open-srt').onclick = () => busy(async () => {
   const [file] = await ask('Open a subtitle file', 'Subtitles:*.srt', false); if (!file) return;
   const words = Captions.fromSrt(fs.readFileSync(file, 'utf8')); if (!words.length) throw new Error('No subtitles found in ' + path.basename(file));
@@ -308,8 +293,10 @@ async function renderClip(info, list, file) {
   let r = Render.make(list, style(), info.W, info.H); const end = Math.min(list[list.length - 1].end, info.length);
   const f0 = Math.floor(list[0].start * info.fps), f1 = Math.ceil(end * info.fps);
   if (f1 <= f0) throw new Error('The captions are past the end of this timeline. Press "Listen to timeline" again.');
-  if (style().behind) {
-    const person = await personUnder(info, f0, f1), st = style();
+  personNote = '';
+  const person = style().behind && await tryPerson(() => personUnder(info, f0, f1));
+  if (person) {
+    const st = style();
     if (state.y === 0.7) r = Render.make(list, Object.assign({}, st, { y: behindHeight(person) }), info.W, info.H); // unless a height was chosen: just behind the head
     const paint = drawBehind(r, st.behind, person, info.W, info.H);
     await writeClip(info, file, f0, f1, (g, f) => paint(g, f / info.fps + 1e-6, f - f0), 'Drawing the captions');
@@ -345,7 +332,7 @@ $('add').onclick = () => busy(async () => {
     const [start, length] = await renderClip(info, list, file);
     say('Placing the clip', null);
     await host(`cpPlace(${JSON.stringify(file)}, ${start}, ${length})`);
-    say('Added on the top track. To change the look, delete that clip and add again.');
+    say('Added on the top track. To change the look, delete that clip and add again.' + personNote);
   }
 });
 

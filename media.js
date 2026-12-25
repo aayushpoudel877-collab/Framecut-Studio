@@ -12,13 +12,14 @@ function pipe(args, onData, format = 'rawvideo') {
 }
 // What a file is: size as shown, length, sound, and the filter that brings its colours to normal video colours.
 async function facts(file) {
-  const lines = [];
-  await run(tools.ffmpeg.replace(/ffmpeg(\.exe)?$/i, 'ffprobe$1'), ['-v', 'error', '-show_entries', 'stream=codec_type,height,color_space,color_transfer:format=duration', '-of', 'compact=p=0', file], l => lines.push(Object.fromEntries(l.split('|').map(x => x.split('=')))));
+  const lines = []; let raw = '';
+  await run(tools.ffmpeg.replace(/ffmpeg(\.exe)?$/i, 'ffprobe$1'), ['-v', 'error', '-show_entries', 'stream=codec_type,width,height,pix_fmt,color_space,color_transfer:stream_side_data=rotation:format=duration', '-of', 'compact=p=0', file], l => { raw += l + '\n'; lines.push(Object.fromEntries(l.split('|').map(x => x.split('=')))); });
   const v = lines.find(l => l.codec_type === 'video');
   if (!v) throw new Error('There is no picture in ' + path.basename(file));
   const hdr = /arib-std-b67|smpte2084/.test(v.color_transfer) ? 'zscale=t=linear:npl=203,format=gbrpf32le,zscale=p=bt709,tonemap=hable:desat=0,zscale=t=bt709:m=bt709:r=tv,format=yuv422p10le,' : '';
   const matrix = hdr || !v.color_space || v.color_space === 'unknown' ? (hdr || v.height >= 720 ? 'bt709' : 'bt601') : 'auto';
-  return { hdr, matrix, sound: lines.some(l => l.codec_type === 'audio'), len: +(lines.find(l => l.duration) || {}).duration || 0 };
+  const turned = /[:|]?rotation=-?(90|270)\b/.test(raw), w = +v.width, h = +v.height;
+  return { hdr, matrix, w: turned ? h : w, h: turned ? w : h, clear: /^(yuva|rgba|argb|bgra|abgr|gbrap|ya\d|pal8)/.test(v.pix_fmt), sound: lines.some(l => l.codec_type === 'audio'), len: +(lines.find(l => l.duration) || {}).duration || 0 };
 }
 // Everything before the grade. The check and the final clip share it, so frame numbers and colours agree.
 async function source(c, info) {
@@ -32,40 +33,111 @@ async function source(c, info) {
 
 
 // ---------- the person in the picture ----------
-// input: ffmpeg arguments that end in a filter graph with the output [p]. Writes one small grey picture per frame: white where a person is.
-async function findPerson(input, W, H, frames) {
-  const k = 768 / Math.max(W, H), w = Math.round(W * k / 2) * 2, h = Math.round(H * k / 2) * 2, file = path.join(TMP, 'person.gray'), name = 'u2net_human_seg.onnx';
+// parts: [{ args, n }], one after another: args(w, h) are ffmpeg arguments that end in a filter graph with the output [p], n is how many frames to take.
+// place(f): which of those frames lie in frame f, bottom first, as { at, m }, where m puts a 1 by 1 square into the W by H frame. Without it, frame f is the whole picture.
+async function findPerson(parts, W, H, frames, place = f => [{ at: f, m: [W, 0, 0, H, 0, 0] }]) {
+  const k = 768 / Math.max(W, H), w = Math.round(W * k / 2) * 2, h = Math.round(H * k / 2) * 2, size = w * h, total = parts.reduce((a, p) => a + p.n, 0), name = 'u2net_human_seg.onnx';
+  const file = path.join(TMP, `person-${path.basename(location.pathname, '.html')}.gray`); // each panel has its own, so two can work at once
   const model = [path.join(os.homedir(), '.cache', 'hyperframes', 'background-removal', 'models', name), path.join(os.homedir(), '.cache', 'caption-panel', name)].find((f, i) => i || fs.existsSync(f));
   say('Finding the person', null);
+  let bad = '', seen = 0;
   await new Promise((ok, no) => {
-    const v = spawn(tools.ffmpeg, ['-v', 'error', ...input(w, h), '-map', '[p]', '-frames:v', frames, '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-'], { windowsHide: true });
     const p = job = spawn(tools.uv, ['run', '--no-project', '--python', '3.11', '--with', 'onnxruntime-directml==1.24.4', '--with', 'numpy', 'python', path.join(HERE, 'person.py'), model, w, h], { windowsHide: true });
-    const out = fs.createWriteStream(file); let bad = '', err = '', got = 0;
-    v.stdout.pipe(p.stdin); p.stdin.on('error', () => {}); v.stderr.on('data', d => { bad = (bad + d).slice(-1000); }); v.on('error', no); p.on('error', e => no(new Error(e.code === 'ENOENT' ? 'uv was not found. Run Install.bat again.' : e.message)));
-    p.stdout.on('data', d => { got += d.length; say('Finding the person', got / (w * h * frames)); }); p.stdout.pipe(out);
+    const out = fs.createWriteStream(file); let err = '', got = 0, v = null, over = false;
+    p.on('error', e => { over = true; no(new Error(e.code === 'ENOENT' ? 'uv was not found. Run Install.bat again.' : e.message)); });
+    p.stdin.on('error', () => {});
+    p.stdout.on('data', d => { got += d.length; say('Finding the person', got / (size * total)); }); p.stdout.pipe(out);
     p.stderr.on('data', d => { const m = /STATUS (.*)/.exec(d); if (m) say(m[1], null); else err = (err + d).slice(-1000); });
-    out.on('close', () => { v.kill(); job = null; stopped ? no(new Error('Cancelled.')) : got >= w * h ? ok() : no(new Error((bad || err).trim().split('\n').pop() || 'No picture was found under the captions.')); });
+    out.on('close', () => { over = true; if (v) v.kill(); job = null; stopped ? no(new Error('Cancelled.')) : got >= size * total ? ok() : no(new Error(err.trim().split('\n').pop() || 'the person finder stopped')); });
+    (async () => {
+      for (const part of parts) {
+        let left = part.n * size * 3;
+        await new Promise(next => {
+          v = spawn(tools.ffmpeg, ['-v', 'error', ...part.args(w, h), '-map', '[p]', '-frames:v', part.n, '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-'], { windowsHide: true });
+          v.stdout.on('data', d => { left -= d.length; seen += d.length; }); v.stdout.pipe(p.stdin, { end: false });
+          v.stderr.on('data', d => { bad = (bad + d).slice(-1000); }); v.on('error', next); v.on('close', next);
+        });
+        for (; left > 0 && !over; ) { const b = Buffer.alloc(Math.min(left, size * 3)); left -= b.length; if (!p.stdin.write(b)) await new Promise(ok => { p.stdin.once('drain', ok); p.once('close', ok); }); } // a file that ends early or is damaged: nobody there, and the rest stays in step
+        if (over) return;
+      }
+      p.stdin.end();
+    })();
   });
+  if (!seen) throw new Error(bad.trim().split('\n').pop() || 'there is no picture to look at');
+  // One frame at a time from the disk, because minutes of video would not fit in memory
+  const one = document.createElement('canvas'), all = document.createElement('canvas'), og = (one.width = w, one.height = h, one.getContext('2d')), ag = (all.width = w, all.height = h, all.getContext('2d', { willReadFrequently: true })), px = og.createImageData(w, h), grey = Buffer.alloc(size), fd = fs.openSync(file, 'r');
+  // A see-through picture of frame f that is solid only where the person is
+  function cut(f) {
+    ag.setTransform(1, 0, 0, 1, 0, 0); ag.clearRect(0, 0, w, h);
+    for (const { at, m } of place(Math.min(f, frames - 1))) {
+      fs.readSync(fd, grey, 0, size, at * size); for (let i = 0; i < size; i++) px.data[i * 4 + 3] = grey[i]; og.putImageData(px, 0, 0);
+      ag.setTransform(m[0] * w / W, m[1] * h / H, m[2] * w / W, m[3] * h / H, m[4] * w / W, m[5] * h / H);
+      ag.globalCompositeOperation = 'destination-out'; ag.fillRect(0, 0, 1, 1); ag.globalCompositeOperation = 'source-over'; ag.drawImage(one, 0, 0, 1, 1); // this clip hides the ones below it
+    }
+    return all;
+  }
   // Where the top of the person usually is, 0 to 1, so words can sit just behind the head
-  const all = fs.readFileSync(file), n = Math.floor(all.length / (w * h)), tops = [];
-  for (let f = 0; f < n; f += 5) for (let y = 0; y < h; y++) { let sum = 0; for (let x = 0; x < w; x += 2) sum += all[f * w * h + y * w + x]; if (sum / 255 > w * 0.05) { tops.push(y / h); break; } }
+  const tops = [];
+  for (let f = 0; f < frames; f += Math.max(5, Math.floor(frames / 200))) { cut(f); const d = ag.getImageData(0, 0, w, h).data; for (let y = 0; y < h; y++) { let sum = 0; for (let x = 0; x < w; x += 2) sum += d[(y * w + x) * 4 + 3]; if (sum / 255 > w * 0.05) { tops.push(y / h); break; } } }
   tops.sort((a, b) => a - b);
-  return { all, n, w, h, top: tops.length ? tops[Math.floor(tops.length / 2)] : null };
+  return { cut, close: () => fs.closeSync(fd), top: tops.length ? tops[Math.floor(tops.length / 2)] : null };
+}
+// The person in frames f0 to f1 of the timeline, wherever the clips move, zoom or turn
+async function personUnder(info, f0, f1) {
+  const n = f1 - f0, clips = [];
+  for (const r of (await host(`cpUnder(${f0 / info.fps}, ${n}, ${1 / info.fps})`)).split('\n').filter(Boolean).map(l => l.split('\t'))) {
+    const c = { file: decodeURIComponent(r[0]), first: +r[1], from: +r[2], speed: +r[3], still: r[4] === '1', n: +r[5], v: r[6].split(' ').map(Number) };
+    try { Object.assign(c, await facts(c.file)); } catch (e) { continue; } // a title or something else ffmpeg cannot open
+    if (!c.clear) clips.push(c); // logos and other see-through files cover nobody
+  }
+  const spot = (c, f) => { const i = c.v.length > 8 ? (f - c.first) * 8 : 0, [a, b, d, e, X, Y, ax, ay] = c.v.slice(i, i + 8), m = [a * c.w, b * c.w, d * c.h, e * c.h]; return [...m, X - ax * m[0] - ay * m[2], Y - ax * m[1] - ay * m[3]]; };
+  const has = (c, f) => f >= c.first && f < c.first + c.n;
+  const fills = m => { const q = m[0] * m[3] - m[1] * m[2]; return q && [[0, 0], [info.W, 0], [0, info.H], [info.W, info.H]].every(([x, y]) => { const dx = x - m[4], dy = y - m[5], u = (m[3] * dx - m[2] * dy) / q, v = (m[0] * dy - m[1] * dx) / q; return u > -0.004 && u < 1.004 && v > -0.004 && v < 1.004; }); };
+  let base = 0; const parts = [], seen = [], hidden = new Uint8Array(n);
+  for (const c of clips.slice().reverse()) { // from the top: what a full picture covers is not looked at
+    let lo = -1, hi = -1; for (let f = c.first; f < c.first + c.n; f++) if (!hidden[f]) { if (lo < 0) lo = f; hi = f; }
+    if (lo < 0) continue;
+    for (let f = lo; f <= hi; f++) if (fills(spot(c, f))) hidden[f] = 1;
+    const len = hi - lo + 1, start = c.from + (lo - c.first) / info.fps * c.speed; seen.unshift({ c, lo, hi, base }); base += len;
+    parts.push({ n: len, args: (w, h) => [...(c.still ? ['-loop', '1', '-framerate', info.rate] : ['-ss', Math.max(0, start - 0.25 / info.fps).toFixed(4), '-t', (len / info.fps * c.speed + 1).toFixed(3)]), '-i', c.file, '-filter_complex', `[0:v:0]${c.hdr}setpts=PTS/${c.speed},fps=${info.rate}:start_time=0,scale=${w}:${h},setsar=1,tpad=stop_mode=clone:stop=-1[p]`] });
+  }
+  if (!parts.length) throw new Error('there is no video under it that can be read');
+  return findPerson(parts, info.W, info.H, n, f => seen.filter(s => f >= s.lo && f <= s.hi).map(s => ({ at: s.base + f - s.lo, m: spot(s.c, f) })));
+}
+// Never stops the work: when nobody can be found, personNote says why and the caller draws in front
+let personNote = '';
+async function tryPerson(find) {
+  personNote = '';
+  try { const p = await find(); if (p.top !== null) return p; p.close(); personNote = ' No person was found there, so it is in front.'; }
+  catch (e) { if (stopped) throw e; personNote = ` It is in front, because the person could not be found: ${e.message}`; }
+  return null;
+}
+// paint for writeClip that keeps the person in front of what draw(g, f) shows. lift: move it up until it looks out from behind the head
+async function tuck(info, f0, n, draw, lift) {
+  const { W, H } = info, person = await tryPerson(() => personUnder(info, f0, f0 + n)); if (!person) return draw;
+  const back = document.createElement('canvas'); back.width = W; back.height = H; const bg = back.getContext('2d', { willReadFrequently: true }); let dy = 0;
+  if (lift) {
+    await draw(bg, Math.floor(n * 0.6)); const d = bg.getImageData(0, 0, W, H).data, row = y => { for (let x = 0; x < W; x += 4) if (d[(y * W + x) * 4 + 3] > 100) return true; return false; };
+    let a = 0, b = H - 1; while (a < H && !row(a)) a++; while (b > a && !row(b)) b--;
+    if (a < H) dy = Math.round(Math.min(0, Math.max(H * 0.04 - a, person.top * H + (b - a) * 0.25 - b)));
+  }
+  return async (g, f) => {
+    await draw(bg, f); g.clearRect(0, 0, W, H); g.drawImage(back, 0, dy);
+    g.save(); g.globalCompositeOperation = 'destination-out'; g.imageSmoothingQuality = 'high'; g.drawImage(person.cut(f), 0, 0, W, H); g.restore();
+  };
 }
 const behindHeight = p => p.top === null ? 0.4 : Math.max(0.14, Math.min(0.6, p.top + 0.035));
 // Draws captions with the person in front. mode: 'all' words behind, or only the 'key' word.
 function drawBehind(r, mode, person, W, H) {
-  const back = document.createElement('canvas'), cut = document.createElement('canvas'), bg = (back.width = W, back.height = H, back.getContext('2d')), cg = (cut.width = person.w, cut.height = person.h, cut.getContext('2d')), px = cg.createImageData(person.w, person.h);
+  const back = document.createElement('canvas'), bg = (back.width = W, back.height = H, back.getContext('2d'));
   let empty = false;
   return (g, t, f) => {
     const ops = r.ops(t);
     if (!ops.length) { if (empty) return false; empty = true; g.clearRect(0, 0, W, H); return true; }
     empty = false;
     // Only the key word: the lines under it go behind as well, or they would cover the face. Styles that follow the voice have no fixed key word, so all of it does.
-    const key = ops[0].L.units.find(u => u.role === 'key'), hidden = o => mode === 'all' || r.moving || !key || o.key || (o.n || o).y > key.y + 1, at = Math.min(f, person.n - 1) * person.w * person.h;
-    for (let i = 0; i < person.w * person.h; i++) px.data[i * 4 + 3] = person.all[at + i];
-    cg.putImageData(px, 0, 0);
-    r.draw(bg, ops.filter(hidden)); bg.save(); bg.globalCompositeOperation = 'destination-out'; bg.imageSmoothingQuality = 'high'; bg.drawImage(cut, 0, 0, W, H); bg.restore();
+    const key = ops[0].L.units.find(u => u.role === 'key'), hidden = o => mode === 'all' || r.moving || !key || o.key || (o.n || o).y > key.y + 1;
+    r.draw(bg, ops.filter(hidden)); bg.save(); bg.globalCompositeOperation = 'destination-out'; bg.imageSmoothingQuality = 'high'; bg.drawImage(person.cut(f), 0, 0, W, H); bg.restore();
     r.draw(g, ops.filter(o => !hidden(o))); g.save(); g.globalCompositeOperation = 'destination-over'; g.drawImage(back, 0, 0); g.restore();
     return true;
   };

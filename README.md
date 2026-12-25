@@ -10,7 +10,7 @@ Seven panels that work in both apps on Windows:
 - **3D Carousel** turns your photos and videos into moving 3D cards, in 35 layouts.
 - **Colour Grade** checks every frame of a clip, corrects each shot, and adds one of 14 looks.
 
-Everything runs on your computer. There is no account and no limit. The internet is only needed for the install and for the first use of each speech model and of the person finder.
+Everything runs on your computer. There is no account and no limit. The internet is only needed for the install and for the first use of each speech model.
 
 ![The Caption Panel](docs/captions.png)
 ![Transitions and Sounds](docs/transitions.png)
@@ -30,13 +30,14 @@ You need Windows 10 or 11, and Premiere Pro or After Effects 2022 or newer.
 2. Right-click the ZIP and choose **Extract All**. Don't run the installer from inside the ZIP.
 3. Close Premiere Pro and After Effects.
 4. Open the extracted folder and double-click **Install.bat**. If Windows shows a blue warning, press **More info**, then **Run anyway**.
-5. Wait for the green "Done" line. The first install can take a few minutes, because it downloads two free tools.
+5. Wait for the green "Done" line. The first install can take a few minutes, because it downloads two free tools and the person finder.
 
 The installer:
 
 - copies the panels to `%APPDATA%\Adobe\CEP\extensions\com.captionpanel`
 - installs the 22 caption fonts for your Windows user
 - installs [ffmpeg](https://ffmpeg.org) and [uv](https://docs.astral.sh/uv/) if you don't have them
+- downloads the person finder (176 MB), so that putting things behind a person works without internet
 - turns on Adobe's `PlayerDebugMode` setting. Adobe apps normally load only panels signed for their store, and this setting allows others too. It applies to every panel, so only install panels you trust.
 
 ### Open it in Premiere Pro
@@ -107,10 +108,11 @@ Your spelling is kept, in Nepali letters or Roman ones. To skip the speech model
 In **Adjust**, set **Depth** to **Key word behind the person** or **All words behind the person**, and add the captions as a finished clip. The words move up to head height, unless you set a height yourself.
 
 - **Key word** keeps the words above it in front of the person. Lines under it go behind too, so they never cover the face. Styles in **Follow** always go behind completely.
-- The first time, it downloads the person finder (176 MB).
 - It is the slowest part. On a laptop with built-in graphics, expect several times the length of the captions.
+- Clips that move, zoom, turn or play faster are followed. In After Effects, 3D layers are read as flat, and layers with time remapping are skipped.
+- People inside nested sequences or pre-compositions are not found. Add the captions inside the nested one.
 - If you move, scale or cut the footage afterwards, add the captions again, because the cut-out follows the old position.
-- Clips that turn, or that have moving Position or Scale, are refused.
+- If nobody is found, the captions are added in front and the panel tells you why.
 - It works best with one clear person. Fine hair and fast hands can show a rough edge.
 
 ## Add transitions
@@ -148,6 +150,14 @@ Strobe, police light and lightning effects flash quickly. Warn viewers, because 
 
 Numbers are written the way you type them: `Rs. 1,25,000` counts up with the same commas, and Nepali digits stay Nepali. To change a graphic later, delete it and add it again. The clips are saved in a `Graphics` folder next to your project.
 
+### Put it behind the person
+
+Tick **Behind the person** before you press **Add at playhead**. It is in **Animated Graphics**, **3D Carousel** and **Effects**. The person is cut out for you, the background stays see-through, and nothing has to be masked by hand.
+
+Graphs, titles and carousels move up by themselves, so that they look out from behind the head. If you set **Down** yourself, your height is kept. The notes under "Put captions behind the person" apply here too. In **Effects** the tick box is hidden for effects that change the clip itself.
+
+A carousel with **Background** set to a colour replaces the room behind the person.
+
 ## Make a 3D carousel
 
 1. Press **Choose photos and videos** and pick up to 50. Until then the panel shows coloured cards.
@@ -173,6 +183,7 @@ The graded clip goes directly above the original and follows its position, size 
 |---|---|
 | The panel is not in the menu | Restart the app. Then run Install.bat again. If it is still missing, copy the folder `%APPDATA%\Adobe\CEP\extensions\com.captionpanel` into `C:\Program Files (x86)\Common Files\Adobe\CEP\extensions`. |
 | "ffmpeg was not found" or "uv was not found" | Run Install.bat again. |
+| "It is in front, because the person could not be found" | The message ends with the reason. Put the playhead over a clip with a person in it. If the person finder is missing, run Install.bat again with internet. |
 | "No sound found" | Unmute the voice track. |
 | "The sound is inside nested or offline clips" | Open the nested sequence and make the captions there, or relink the missing files. |
 | Nepali words are wrong | Use **Best**, set the language to Nepali, and correct the rest in **Words**. |

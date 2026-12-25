@@ -17,6 +17,7 @@ function choose(i) {
   tiles.forEach((b, k) => b.setAttribute('aria-pressed', k === i));
   $('length').value = e.dur; $('strength').value = 1; labels();
   $('for-strength').hidden = !!e.app || e.cat === 'Clip in' || e.cat === 'Clip out';
+  $('for-person').hidden = !e.cover; // the others change the clip itself
   $('for-length').hidden = !!e.app && !isAE; // in Premiere Pro these go on the whole clip
   document.querySelector('.colour').hidden = !e.a;
   if (e.a) $('a').value = e.a;
@@ -48,7 +49,7 @@ $('add').onclick = () => busy(async () => {
   say('Reading the timeline', null);
   const e = E[now], o = opts(), info = await readTimeline(), [head, end] = (await host('cpAt()')).split('\t').map(Number);
   const start = Math.round(head * info.fps) / info.fps, add = [];
-  let note = '';
+  let note = ''; personNote = '';
   // covers may run on past the clip; movement and After Effects layers stop where it ends
   const len = e.cover ? Math.min(o.len, info.length - start) : Math.min(o.len, end - start), n = Math.floor(len * info.fps + 0.01);
   if (n < 2) throw new Error('The playhead is at the end. Move it back a little, then try again.');
@@ -63,13 +64,14 @@ $('add').onclick = () => busy(async () => {
     if (+(await host(`cpShift(${sendJson('effect', { name: e.name, start, keys, free: e.free })})`)) !== 1) note = ' Blur could not be added in this version of Premiere Pro; the movement was.';
   } else {
     const file = path.join(outFolder(info), stampName(e.name) + '.mov');
-    await writeClip(info, file, 0, n, (g, f) => { g.clearRect(0, 0, info.W, info.H); g.save(); e.cover(Object.assign({ g, W: info.W, H: info.H }, o, Effects.at(f / info.fps, n / info.fps))); g.restore(); }, 'Drawing the effect');
+    const draw = (g, f) => { g.clearRect(0, 0, info.W, info.H); g.save(); e.cover(Object.assign({ g, W: info.W, H: info.H }, o, Effects.at(f / info.fps, n / info.fps))); g.restore(); };
+    await writeClip(info, file, 0, n, $('person').checked ? await tuck(info, Math.round(start * info.fps), n, draw) : draw, 'Drawing the effect');
     add.push([file, start, n / info.fps, 'video']);
   }
   const s = soundOf($('sound').value);
   if (s) add.push([path.join(HERE, 'sounds', s.file), start, s.length, 'audio']);
   if (add.length) await files(add);
-  say(`${e.name} added.` + note);
+  say(`${e.name} added.` + note + personNote);
 });
 
 choose(0);

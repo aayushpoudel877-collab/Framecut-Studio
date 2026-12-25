@@ -512,7 +512,7 @@ function cpBuiltIn(jsonPath) {
 }
 
 // ---------- colour grading ----------
-// Line 1: playhead, clips that cannot be graded. Then one line per clip, top one first: id, file, start, end, source start, then how it sits in the frame (see cpSits)
+// Line 1: playhead, clips that cannot be graded. Then one line per clip, top one first: id, file, start, end, source start
 function cpFootage() {
     return cpRun(function () {
         var rows = [], skipped = 0, head, i, j, lines;
@@ -524,7 +524,7 @@ function cpFootage() {
                 if (!l.hasVideo || !l.enabled || !(l.source instanceof FootageItem) || !l.source.file || cpOurs(l.source.file.fsName)) continue;
                 if (l.source.footageMissing || l.source.mainSource.isStill || l.stretch !== 100 || l.timeRemapEnabled) { skipped++; continue; }
                 var from = Math.max(l.inPoint, 0), to = Math.min(l.outPoint, c.duration);
-                if (to > from) rows.push([i, l.source.file.fsName, from, to, from - l.startTime].concat(cpSits(c, l)));
+                if (to > from) rows.push([i, l.source.file.fsName, from, to, from - l.startTime]);
             }
         } else {
             var s = cpSeq();
@@ -536,7 +536,7 @@ function cpFootage() {
                     try { path = k.projectItem.getMediaPath(); } catch (e) {}
                     if (path && cpOurs(path)) continue;
                     if (!path || /\.(png|jpe?g|psd|tiff?|gif|bmp|ai|svg|webp|heic)$/i.test(path) || (k.getSpeed && k.getSpeed() !== 1) || (k.isSpeedReversed && k.isSpeedReversed())) { skipped++; continue; }
-                    rows.push([i, path, k.start.seconds, k.end.seconds, k.inPoint.seconds].concat(cpSits(null, k)));
+                    rows.push([i, path, k.start.seconds, k.end.seconds, k.inPoint.seconds]);
                 }
             }
         }
@@ -545,21 +545,77 @@ function cpFootage() {
         return lines.join('\n');
     });
 }
-// Scale across and down (1 = full size), position and anchor (0 to 1), and 1 if it turns or moves
-function cpSits(comp, clip) {
-    if (comp) {
-        var t = clip.property('ADBE Transform Group'), s = t.property('ADBE Scale'), p = t.property('ADBE Position'), a = t.property('ADBE Anchor Point'), r = t.property('ADBE Rotate Z');
-        if (clip.parent || clip.threeDLayer || p.dimensionsSeparated || s.numKeys || p.numKeys || a.numKeys || r.numKeys || r.value) return [1, 1, 0.5, 0.5, 0.5, 0.5, 1];
-        return [s.value[0] / 100, s.value[1] / 100, p.value[0] / comp.width, p.value[1] / comp.height, a.value[0] / clip.source.width, a.value[1] / clip.source.height, 0];
-    }
-    var m = cpMotion(clip);
-    if (!m) return [1, 1, 0.5, 0.5, 0.5, 0.5, 0];
-    var q = m.properties, i;
-    for (i = 0; i < 6; i++) if (q[i].isTimeVarying()) return [1, 1, 0.5, 0.5, 0.5, 0.5, 1];
-    var down = q[1].getValue() / 100, across = q[3].getValue() ? down : q[2].getValue() / 100, at = q[0].getValue(), from = q[5].getValue();
-    return [across, down, at[0], at[1], from[0], from[1], q[4].getValue() ? 1 : 0];
+function cpOurs(path) { return /[\\\/](Captions|Graded)[\\\/][^\\\/]+\.mov$/.test(path) || /[\\\/](Graphics|Carousels)[\\\/][^\\\/]+ \d{4}-\d\d-\d\d \d\d-\d\d-\d\d\.mov$/.test(path); }
+
+// Every picture under frames 0 to n - 1 after the time from, bottom first, with where it sits in each frame, so a person in it can be followed.
+// Rows: path, first frame, seconds into the file, speed, 1 if it is a photo, then one spot per frame (or one spot if it stands still)
+function cpUnder(from, n, step) {
+    return cpRun(function () {
+        var rows = [], i, j;
+        function add(path, start, end, into, speed, spot) {
+            if (!path || cpOurs(path) || !(speed > 0)) return;
+            var still = /\.(png|jpe?g|bmp|webp|tiff?)$/i.test(path), row = null, spots = [], same = true, f;
+            for (f = 0; f < n; f++) {
+                var t = from + f * step + step / 100;
+                if (t < start || t >= end) continue;
+                if (!row) row = [encodeURIComponent(path), f, still ? 0 : into + (t - start) * speed, speed, still ? 1 : 0];
+                var s = spot(t), k;
+                for (k = 0; k < 8; k++) s[k] = Math.round(s[k] * 100000) / 100000;
+                s = s.join(' '); if (spots.length && s !== spots[0]) same = false;
+                spots.push(s);
+            }
+            if (row) rows.push(row.concat([spots.length, same ? spots[0] : spots.join(' ')]).join('\t'));
+        }
+        if (CP_AE) {
+            var c = cpComp();
+            for (i = c.numLayers; i >= 1; i--) {
+                var l = c.layer(i);
+                if (!l.hasVideo || !l.enabled || l.guideLayer || l.adjustmentLayer || !(l.source instanceof FootageItem) || !l.source.file || l.source.footageMissing || l.timeRemapEnabled) continue;
+                add(l.source.file.fsName, l.inPoint, l.outPoint, (l.inPoint - l.startTime) * 100 / l.stretch, 100 / l.stretch, cpLayerSpot(l));
+            }
+        } else {
+            var s = cpSeq();
+            for (i = 0; i < s.videoTracks.numTracks; i++) {
+                if (s.videoTracks[i].isMuted && s.videoTracks[i].isMuted()) continue;
+                for (j = 0; j < s.videoTracks[i].clips.numItems; j++) {
+                    var k = s.videoTracks[i].clips[j], path = '';
+                    if (k.disabled || (k.isSpeedReversed && k.isSpeedReversed())) continue;
+                    try { path = k.projectItem.getMediaPath(); } catch (e) {}
+                    add(path, k.start.seconds, k.end.seconds, k.inPoint.seconds, k.getSpeed ? k.getSpeed() || 1 : 1, cpClipSpot(k, s.frameSizeHorizontal, s.frameSizeVertical));
+                }
+            }
+        }
+        return rows.join('\n');
+    });
 }
-function cpOurs(path) { return /[\\\/](Captions|Graded)[\\\/][^\\\/]+\.mov$/.test(path); }
+// A spot is: how one source pixel to the right moves in the frame (x y), one pixel down (x y), the position in pixels, and the anchor point (0 to 1 of the source)
+function cpTurn(sx, sy, degrees) { var r = degrees * Math.PI / 180; return [Math.cos(r) * sx, Math.sin(r) * sx, -Math.sin(r) * sy, Math.cos(r) * sy]; }
+function cpClipSpot(clip, W, H) {
+    var m = cpMotion(clip), q = m && m.properties, still = null, moves = false, i;
+    if (!m) return function () { return [1, 0, 0, 1, W / 2, H / 2, 0.5, 0.5]; };
+    for (i = 0; i < 6; i++) if (q[i].isTimeVarying()) moves = true;
+    return function (t) {
+        if (still && !moves) return still.slice(0);
+        var at = t - clip.start.seconds + clip.inPoint.seconds, down = cpRest(q[1], at) / 100, p = cpRest(q[0], at), a = cpRest(q[5], at);
+        return still = cpTurn(cpRest(q[3], at) ? down : cpRest(q[2], at) / 100, down, cpRest(q[4], at)).concat([p[0] * W, p[1] * H, a[0], a[1]]);
+    };
+}
+function cpLayerSpot(layer) { // follows parents too. shortcut: 3D layers are read as flat, add the camera if someone needs it
+    function own(l, t) {
+        var g = l.property('ADBE Transform Group'), p = g.property('ADBE Position'), s = g.property('ADBE Scale').valueAtTime(t, false);
+        p = p.dimensionsSeparated ? [g.property('ADBE Position_0').valueAtTime(t, false), g.property('ADBE Position_1').valueAtTime(t, false)] : p.valueAtTime(t, false);
+        return { m: cpTurn(s[0] / 100, s[1] / 100, g.property('ADBE Rotate Z').valueAtTime(t, false)), p: p, a: g.property('ADBE Anchor Point').valueAtTime(t, false) };
+    }
+    return function (t) {
+        var o = own(layer, t), m = o.m, x = o.p[0], y = o.p[1], up = layer.parent;
+        while (up) {
+            var q = own(up, t), k = q.m, dx = x - q.a[0], dy = y - q.a[1];
+            m = [k[0] * m[0] + k[2] * m[1], k[1] * m[0] + k[3] * m[1], k[0] * m[2] + k[2] * m[3], k[1] * m[2] + k[3] * m[3]];
+            x = q.p[0] + k[0] * dx + k[2] * dy; y = q.p[1] + k[1] * dx + k[3] * dy; up = up.parent;
+        }
+        return m.concat([x, y, o.a[0] / layer.source.width, o.a[1] / layer.source.height]);
+    };
+}
 
 // Give the graded clip the same Motion settings. Key times count from the start of each source file.
 function cpCopyMotion(from, to) {

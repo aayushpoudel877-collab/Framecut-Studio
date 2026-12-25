@@ -43,12 +43,13 @@ function frame(ms) {
 }
 $('add').onclick = () => busy(async () => {
   say('Reading the timeline', null);
-  const e = L[now], opts = JSON.parse(JSON.stringify(o)), info = await readTimeline(), [head] = (await host('cpAt()')).split('\t').map(Number), first = Math.round(head * info.fps), n = Math.round(opts.len * info.fps);
+  const e = L[now], opts = JSON.parse(JSON.stringify(o)), info = await readTimeline(), [head] = (await host('cpAt()')).split('\t').map(Number), first = Math.round(head * info.fps), n = Math.round(opts.len * info.fps), draw = (g, f) => Graphics.draw(g, info.W, info.H, e, f / info.fps, opts);
+  personNote = ''; const paint = $('person').checked ? await tuck(info, first, n, draw, opts.y === Graphics.start(e).y) : draw; // a height chosen by hand is kept
   const file = path.join(outFolder(info, 'Graphics'), stampName(e.name) + '.mov');
-  await writeClip(info, file, 0, n, (g, f) => Graphics.draw(g, info.W, info.H, e, f / info.fps, opts), 'Drawing the graphic');
+  await writeClip(info, file, 0, n, paint, 'Drawing the graphic');
   const add = [[file, first / info.fps, n / info.fps, 'video']], s = soundOf($('sound').value);
   if (s) add.push([path.join(HERE, 'sounds', s.file), first / info.fps, s.length, 'audio']);
-  await files(add); say(`${e.name} added on the top track.`);
+  await files(add); say(`${e.name} added on the top track.` + personNote);
 });
 
 Render.loadFonts().then(() => { // tiles need the fonts

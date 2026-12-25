@@ -67,12 +67,14 @@ $('add').onclick = () => busy(async () => {
       if (!list.length) throw new Error('Could not open ' + path.basename(photos[i].file)); big.photo(i, await load(list[0])); if (list.length > 1) clips.push([i, list]);
     }
     const file = path.join(outFolder(info, 'Carousels'), stampName(t.name) + '.mov');
-    await writeClip(info, file, 0, n, async (g, f) => {
+    const draw = async (g, f) => {
       if (f) await Promise.all(clips.map(async ([i, list]) => big.photo(i, await load(list[f % list.length])))); // short videos start again
       big.draw(t, f / info.fps, opts); g.clearRect(0, 0, info.W, info.H); if (solid) { g.fillStyle = backdrop(g, info.W, info.H); g.fillRect(0, 0, info.W, info.H); } g.drawImage(cv, 0, 0);
-    }, 'Drawing the carousel', solid);
+    };
+    personNote = ''; const paint = $('person').checked ? await tuck(info, first, n, draw, !solid) : draw;
+    await writeClip(info, file, 0, n, paint, 'Drawing the carousel', solid && paint === draw);
     await files([[file, first / info.fps, n / info.fps, 'video']]);
-    say(`${t.name} added on the top track.`);
+    say(`${t.name} added on the top track.` + personNote);
   } finally { fs.rmSync(folder, { recursive: true, force: true }); cv.width = cv.height = 1; }
 });
 

@@ -166,7 +166,8 @@ async function draw(info, plan, dir) {
 
 // ---------- words on screen ----------
 async function text(info, words, preset, y, file, end, depth, shots) {
-  const person = depth && await findPerson((w, h) => ['-f', 'concat', '-safe', '0', '-i', joinList(shots), '-filter_complex', `[0:v]scale=${w}:${h}[p]`], info.W, info.H, end);
+  personNote = '';
+  const person = depth && await tryPerson(() => findPerson([{ n: end, args: (w, h) => ['-f', 'concat', '-safe', '0', '-i', joinList(shots), '-filter_complex', `[0:v]scale=${w}:${h},tpad=stop_mode=clone:stop=-1[p]`] }], info.W, info.H, end));
   if (person) y = behindHeight(person);
   const st = Object.assign({}, Styles.PRESETS.find(p => p.name === preset), { y }), caps = Captions.group(words, st.layout === 'one' ? 1 : st.max), r = Render.make(caps, st, info.W, info.H);
   const f0 = Math.floor(caps[0].start * FPS), f1 = Math.min(end, Math.ceil(caps[caps.length - 1].end * FPS)); let prev = null;
@@ -225,7 +226,7 @@ async function make() {
   Object.assign(made, { shots, texts, audio, video: done.out });
   $('result').src = 'file:///' + done.small.replace(/\\/g, '/'); $('result').hidden = false; $('preview').hidden = true;
   $('add').hidden = $('again').hidden = false;
-  say(`Done: ${shots.length} shots, ${(plan.total / FPS).toFixed(1)} seconds. Watch it, then put it on the timeline.` + (song || t.kind === 'Talking' ? '' : ' There is no music yet, so add a song here or a trending sound when you post.') + (t.kind === 'Talking' ? scriptNote : ''));
+  say(`Done: ${shots.length} shots, ${(plan.total / FPS).toFixed(1)} seconds. Watch it, then put it on the timeline.` + (song || t.kind === 'Talking' ? '' : ' There is no music yet, so add a song here or a trending sound when you post.') + (t.kind === 'Talking' ? scriptNote + personNote : ''));
   $('result').play().catch(() => {});
 }
 const press = fresh => busy(async () => { working = true; if (fresh) turn++; else turn = 0; $('add').hidden = $('again').hidden = true; try { await make(); } catch (e) { made = null; throw e; } finally { working = false; } });
