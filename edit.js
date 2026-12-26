@@ -39,10 +39,10 @@ function whole(words, seconds) {
 // ---------- drawing ----------
 const move = name => Transitions.TRANSITIONS.find(t => t.name === name) || Effects.EFFECTS.find(e => e.name === name && e.cover);
 const effect = name => Effects.EFFECTS.find(e => e.name === name);
-let layer = null;
+let layer = null, dye = null; // dye: a logo's colours for the flashes and light leaks
 function cover(g, W, H, t, extra) { // on its own canvas, because some covers cut holes in themselves
   layer = layer || document.createElement('canvas'); layer.width = W; layer.height = H;
-  t.cover(Object.assign({ g: layer.getContext('2d'), W, H, s: 1, k: 1, a: t.a, b: t.b, dir: t.dir }, extra)); g.drawImage(layer, 0, 0);
+  t.cover(Object.assign({ g: layer.getContext('2d'), W, H, s: 1, k: 1, a: t.a, b: t.b, dir: t.dir }, dye && Logo.dye(t, dye), extra)); g.drawImage(layer, 0, 0);
 }
 function over(g, W, H, name, s, t, len) { const e = effect(name); cover(g, W, H, e, Object.assign({ s }, Effects.at(t, len))); }
 const add = (a, b) => ({ s: a.s * (b.s || 1), x: a.x + (b.x || 0), y: a.y + (b.y || 0), r: a.r + (b.r || 0), b: a.b + (b.b || 0) });
@@ -88,7 +88,7 @@ function shotSource(s, n, W, H, still, from = s.at) {
 async function draw(info, plan, dir) {
   const { W, H } = info, t = plan.template, pic = document.createElement('canvas'), hold = document.createElement('canvas'), next = document.createElement('canvas'), files = [];
   [pic, hold, next].forEach(c => { c.width = W; c.height = H; }); const size = W * H * 4;
-  const put = (cv, b) => cv.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(b.buffer, b.byteOffset, size), W, H), 0, 0), join = plan.joins.filter(j => move(j.name).cover);
+  const put = (cv, b) => cv.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(b.buffer, b.byteOffset, size), W, H), 0, 0);
   for (let i = 0; i < plan.shots.length; i++) {
     const s = plan.shots[i], src = shotSource(s, i, W, H), feed = pictures(src.args, size), file = path.join(dir, `Shot ${String(i + 1).padStart(2, '0')}.mov`); let have = -1, done = false, keep = null;
     if (t.layout === 'nest') { const n = plan.shots[(i + 1) % plan.shots.length]; for await (const b of pictures(shotSource(n, i, W, H, true).args, size)) put(next, b); }
@@ -105,16 +105,30 @@ async function draw(info, plan, dir) {
         else place(g, W, H, pic, m);
         g.restore();
         if (t.layout === 'print' && f === s.frames - 1) hold.getContext('2d').drawImage(g.canvas, 0, 0);
-        (t.fx || []).forEach(([name, on, k]) => { const e = effect(name); if (e.cover && (on === 'all' || s.drop && on === 'drop') && f / FPS < e.dur) over(g, W, H, name, k, f / FPS, e.dur); });
-        (t.over || []).forEach(([name, k]) => over(g, W, H, name, k, F / FPS, plan.total / FPS));
-        if (plan.after) plan.after(g, F);
-        join.forEach(j => { const e = move(j.name), n = Math.min(e.dur * FPS, j.room), q = (F + 0.5 - j.cut) / n + 0.5; if (q > 0 && q < 1) cover(g, W, H, e, Object.assign({}, Effects.at(q * e.dur, e.dur), { p: q })); });
         if (f % 6 === 0) { say(`Editing shot ${i + 1} of ${plan.shots.length}`, F / plan.total); $('preview').getContext('2d').drawImage(g.canvas, 0, 0, $('preview').width, $('preview').height); }
       }, '', true);
     } finally { feed.return(); }
     files.push(file);
   }
   return files;
+}
+
+// ---------- the layers over the shots ----------
+// A layer is { name, clips: [[file, start, seconds, name]] }. Clips of one layer never overlap, so each layer fits on one track.
+async function clipOf(info, dir, lane, name, a, z, paint, label) { const file = path.join(dir, `${lane.name} ${String(lane.clips.length + 1).padStart(2, '0')}.mov`); await writeClip(info, file, a, z, paint, label); lane.clips.push([file, a / FPS, (z - a) / FPS, name]); }
+async function overlays(info, plan, dir) {
+  const { W, H } = info, t = plan.template, look = { name: 'Look', clips: [] }, joins = { name: 'Transitions', clips: [] }, all = t.over || [], names = all.map(o => o[0]).join(', ') || 'Shade', list = [];
+  if (all.length || plan.after) {
+    const long = all.length && plan.total > 20 * FPS && !/Camcorder/.test(names) ? 6 * FPS : plan.total; // grain and dust come round again in a long edit; the camcorder has a clock
+    const paint = (g, F) => { if (!all.length && F) return false; g.clearRect(0, 0, W, H); all.forEach(([name, k]) => over(g, W, H, name, k, long < plan.total ? 1 + F / FPS : F / FPS, long < plan.total ? 1e4 : plan.total / FPS)); if (plan.after) plan.after(g, F); };
+    await clipOf(info, dir, look, names, 0, long, paint, 'Adding the look'); let at = long; for (; at + long <= plan.total; at += long) look.clips.push([look.clips[0][0], at / FPS, long / FPS, names]);
+    if (at < plan.total) { await clipOf(info, dir, look, names, 0, plan.total - at, paint, 'Adding the look'); look.clips[look.clips.length - 1][1] = at / FPS; }
+  }
+  plan.shots.forEach(s => (t.fx || []).forEach(([name, on, k]) => { const e = effect(name); if (e.cover && (on === 'all' || s.drop && on === 'drop')) list.push({ name, a: s.from, z: s.from + Math.min(s.frames, Math.ceil(e.dur * FPS)), draw: (g, F) => over(g, W, H, name, k, (F - s.from) / FPS, e.dur) }); }));
+  plan.joins.forEach(j => { const e = move(j.name); if (!e.cover) return; const n = Math.min(e.dur * FPS, j.room), a = Math.max(0, Math.floor(j.cut - n / 2 - 0.5) + 1), z = Math.min(plan.total, Math.ceil(j.cut + n / 2 - 0.5)); if (z > a) list.push({ name: j.name, a, z, draw: (g, F) => { const q = (F + 0.5 - j.cut) / n + 0.5; cover(g, W, H, e, Object.assign({}, Effects.at(q * e.dur, e.dur), { p: q })); } }); });
+  const parts = []; list.map((x, i) => Object.assign(x, { i })).sort((p, q) => p.a - q.a).forEach(x => { const l = parts[parts.length - 1]; if (l && x.a < l.z) { l.z = Math.max(l.z, x.z); l.all.push(x); } else parts.push({ a: x.a, z: x.z, all: [x] }); });
+  for (const [i, p] of parts.entries()) { p.all.sort((x, y) => x.i - y.i); say('Adding the transitions', i / parts.length); await clipOf(info, dir, joins, [...new Set(p.all.map(x => x.name))].join(' + '), p.a, p.z, (g, F) => { g.clearRect(0, 0, W, H); p.all.forEach(x => { if (F >= x.a && F < x.z) x.draw(g, F); }); }); }
+  return [look, joins];
 }
 
 // ---------- sound ----------
@@ -124,17 +138,28 @@ async function voiceTrack(plan, file) { // short fades hide the joins
   await run(tools.ffmpeg, ['-v', 'error', '-y', ...ids.flatMap(c => ['-i', clips[c].file]), '-filter_complex', list.map((s, i) => `[${ids.indexOf(s.clip)}:a:0]atrim=${s.at}:${s.at + s.span},asetpts=PTS-STARTPTS,aresample=48000,aformat=channel_layouts=stereo,apad,atrim=0:${s.span},afade=d=0.008,afade=t=out:st=${s.span - 0.008}:d=0.008[a${i}]`).join(';') + ';' + list.map((s, i) => `[a${i}]`).join('') + `concat=n=${list.length}:v=0:a=1,highpass=f=70,loudnorm=I=-16:TP=-2,apad[o]`, '-map', '[o]', ...endAt(plan), file]);
 }
 // hits: [{ id, at, db }]. at is when the loudest moment of the sound should be heard. Gives the file, or nothing when no sound fits
+const fitting = hits => hits.map(h => Object.assign({ s: soundOf(h.id) }, h)).filter(h => h.s && h.s.peak <= Math.max(h.at, 0.4) && h.s.peak < 2.1);
 async function hitTrack(plan, hits, file) {
-  hits = hits.map(h => Object.assign({ s: soundOf(h.id) }, h)).filter(h => h.s && h.s.peak <= Math.max(h.at, 0.4) && h.s.peak < 2.1); if (!hits.length) return [];
+  hits = fitting(hits); if (!hits.length) return [];
   const used = [...new Set(hits.map(h => h.s))], n = used.map(s => hits.filter(h => h.s === s).length), chain = used.map((s, i) => `[${i}:a]aresample=48000,aformat=channel_layouts=stereo,asplit=${n[i]}${Array.from({ length: n[i] }, (_, k) => `[s${i}_${k}]`).join('')}`), ends = [], seen = {};
   hits.forEach((h, i) => { const u = used.indexOf(h.s), k = seen[u] = (seen[u] || 0) + 1; chain.push(`[s${u}_${k - 1}]volume=${h.db}dB,adelay=${Math.max(0, Math.round((h.at - h.s.peak) * 1000))}:all=1[h${i}]`); ends.push(`[h${i}]`); });
   await run(tools.ffmpeg, ['-v', 'error', '-y', ...used.flatMap(s => ['-i', path.join(HERE, 'sounds', s.file)]), '-filter_complex', `${chain.join(';')};${ends.join('')}amix=inputs=${hits.length}:normalize=0,alimiter=limit=0.8:level=disabled,apad[o]`, '-map', '[o]', ...endAt(plan), file]); return [file];
 }
+// The same sounds, each as a clip of its own, on as few layers as possible. gain: dB for all of them
+async function hitLayers(plan, hits, dir, gain = 0) {
+  const total = plan.total / FPS, files = {}, lanes = []; hits = fitting(hits); if (!hits.length) return [];
+  hits.forEach(h => { h.key = `${path.basename(h.s.file, path.extname(h.s.file))} ${(h.db + gain).toFixed(1)}`; files[h.key] = files[h.key] || { s: h.s, db: h.db + gain, file: path.join(dir, `Sound ${h.key.replace(/[-.]/g, '_')}.wav`) }; });
+  const all = Object.values(files); say('Adding the sounds', null); await run(tools.ffmpeg, ['-v', 'error', '-y', ...all.flatMap(f => ['-i', path.join(HERE, 'sounds', f.s.file)]), ...all.flatMap((f, i) => ['-map', `${i}:a:0`, '-af', `volume=${f.db.toFixed(2)}dB`, '-ar', '48000', '-ac', '2', f.file])]);
+  hits.map(h => ({ h, a: Math.max(0, h.at - h.s.peak) })).sort((p, q) => p.a - q.a).forEach(({ h, a }) => { const f = files[h.key]; if (a >= total) return; let l = lanes.find(x => x.end <= a); if (!l) lanes.push(l = { name: lanes.length ? `Sounds ${lanes.length + 1}` : 'Sounds', clips: [] }); l.clips.push([f.file, a, f.s.length, h.s.name]); l.end = a + f.s.length + 0.05; });
+  return lanes.map(({ name, clips }) => ({ name, clips }));
+}
+const single = (files, total) => files.map(f => ({ name: path.basename(f, '.wav'), clips: [[f, 0, total, path.basename(f, '.wav')]] }));
 async function mix(plan, dir, start) {
   const len = plan.total / FPS, out = [], talk = plan.template.kind === 'Talking', wav = n => path.join(dir, n);
   if (talk) { await voiceTrack(plan, wav('Voice.wav')); out.push(wav('Voice.wav')); }
   if (song) { await run(tools.ffmpeg, ['-v', 'error', '-y', '-ss', String(Math.max(0, start)), '-i', song, '-vn', '-af', `loudnorm=I=${talk ? -32 : -15}:TP=-2,afade=t=out:st=${Math.max(0, len - 1)}:d=1,apad`, ...endAt(plan), wav('Music.wav')]); out.push(wav('Music.wav')); }
-  return out.concat(await hitTrack(plan, plan.sounds.concat(plan.joins.map(j => ({ id: move(j.name).sound, at: j.cut / FPS }))).map(h => Object.assign({ db: talk ? -13 : -8 }, h)), wav('Sounds.wav')));
+  const hits = plan.sounds.concat(plan.joins.map(j => ({ id: move(j.name).sound, at: j.cut / FPS }))).map(h => Object.assign({ db: talk ? -13 : -8 }, h));
+  return { files: out.concat(await hitTrack(plan, hits, path.join(TMP, 'auto-sounds.wav'))), layers: single(out, len).concat(await hitLayers(plan, hits, dir)) };
 }
 function joinList(shots) { const list = path.join(TMP, 'auto-list.txt'); fs.writeFileSync(list, shots.map(f => `file '${f.replace(/\\/g, '/').replace(/'/g, "'\\''")}'`).join('\n')); return list; }
 // tracks: lists of see-through clips [file, start, seconds]. Clips on one track follow each other
@@ -157,4 +182,12 @@ async function finish(info, plan, dir, shots, tracks, audio, limit = 'limit=0.89
   await run(tools.ffmpeg, ['-v', 'error', '-y', '-i', out, '-vf', 'scale=-2:640', '-c:v', 'libvpx', '-deadline', 'realtime', '-cpu-used', '8', '-b:v', '2M', '-c:a', 'libopus', small]);
   return { out, small };
 }
-
+// ---------- on the timeline ----------
+// Every layer gets a track in Premiere Pro, or a composition of its own in After Effects
+async function placed(here) {
+  say('Putting it on the timeline', null); const { plan, info } = made, video = [{ name: 'Shots', clips: made.shots.map((f, i) => [f, plan.shots[i].from / FPS, plan.shots[i].frames / FPS, `Shot ${i + 1}`]) }].concat(made.layers.filter(l => l.clips.length)), audio = made.sounds;
+  await host(`cpBuild(${sendJson('edit', { name: made.name, W: info.W, H: info.H, fps: FPS, length: plan.total / FPS, here: here ? 1 : 0, video, audio })})`);
+  const AE = info.app === 'AEFT'; return `It is on ${here ? 'your open timeline, from the playhead' : `a new ${AE ? 'composition' : 'sequence'}, "${made.name}"`}, in ${video.length + audio.length} layers: ${video.concat(audio).map(l => l.name.toLowerCase()).join(', ')}.${here ? ' Mute your old voice track if you hear it twice.' : ''}`;
+}
+const wherever = () => $('where').value; $('where').value = localStorage.getItem('where ' + TOOL) || 'new'; $('where').onchange = () => localStorage.setItem('where ' + TOOL, wherever());
+const ready = async () => { if (wherever() === 'here') await host('cpAt()'); }; // says so before the long work when no timeline is open

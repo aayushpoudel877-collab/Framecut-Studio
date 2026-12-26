@@ -61,4 +61,4 @@ if ($pick) {
 }
 
 Write-Host ''
-Write-Host 'Done. Restart Premiere Pro and After Effects, then open Window > Extensions.' -ForegroundColor Green
+Write-Host 'Done. Restart Premiere Pro and After Effects, then open Window > Extensions > Caption Panel.' -ForegroundColor Green

@@ -987,43 +987,79 @@ function cpPick(title, filter, many) {
         return out.join('\n');
     });
 }
-// A new sequence or composition. Nothing already on a timeline is touched.
-// data: { name, W, H, fps, length, shots: [path], starts: [seconds], over: [[path, start, length]], audio: [path] }
+// A finished edit in layers, as a new sequence or composition, or on the open one from the playhead on. Nothing already on a timeline is touched.
+// data: { name, W, H, fps, length, here, video: [{ name, clips: [[path, start, length, name]] }], audio: [the same] }. video[0] are the shots; each later one lies on top
 function cpBuild(jsonPath) {
     return cpRun(function () {
-        var d = cpReadJson(jsonPath), i;
+        var d = cpReadJson(jsonPath), i, j;
         if (CP_AE) {
-            cpUndo('Auto-edit', function () {
-                var folder = app.project.items.addFolder(d.name), c = app.project.items.addComp(d.name, d.W, d.H, 1, d.length, d.fps);
-                function put(path, start, top) {
-                    var item = app.project.importFile(new ImportOptions(new File(path)));
-                    item.parentFolder = folder;
-                    if (top) item.mainSource.alphaMode = AlphaMode.STRAIGHT;
-                    var l = c.layers.add(item);
-                    l.startTime = start;
-                    return l;
+            cpUndo('Put the edit on the timeline', function () {
+                var folder = app.project.items.addFolder(d.name), main = d.here ? cpComp() : app.project.items.addComp(d.name, d.W, d.H, 1, d.length, d.fps);
+                var at = d.here ? main.time : 0, size = d.here ? Math.min(main.width / d.W, main.height / d.H) * 100 : 100, seen = {};
+                function here(l) { l.startTime += at; if (Math.abs(size - 100) > 0.1) l.property('ADBE Transform Group').property('ADBE Scale').setValue([size, size]); }
+                function lane(t, n, see, flat) { // several clips go into a composition of their own
+                    var c = main, k, l;
+                    flat = flat || t.clips.length === 1;
+                    if (!flat) { c = app.project.items.addComp(t.name, d.W, d.H, 1, d.length, d.fps); c.parentFolder = folder; }
+                    for (k = t.clips.length - 1; k >= 0; k--) {
+                        var p = t.clips[k], item = seen[p[0]];
+                        if (!item) {
+                            item = seen[p[0]] = app.project.importFile(new ImportOptions(new File(p[0])));
+                            item.parentFolder = folder; item.name = p[3];
+                            if (see) item.mainSource.alphaMode = AlphaMode.STRAIGHT;
+                        }
+                        l = c.layers.add(item); l.startTime = p[1]; l.name = t.clips.length === 1 ? t.name : p[3]; l.label = n + 1;
+                        if (flat) here(l);
+                    }
+                    if (!flat) { l = main.layers.add(c); l.name = t.name; l.label = n + 1; here(l); }
                 }
-                for (i = 0; i < d.audio.length; i++) put(d.audio[i], 0);
-                for (i = d.shots.length - 1; i >= 0; i--) put(d.shots[i], d.starts[i]);
-                for (i = 0; i < d.over.length; i++) put(d.over[i][0], d.over[i][1], true);
-                c.openInViewer();
+                if (at + d.length > main.duration) main.duration = at + d.length;
+                for (i = d.audio.length - 1; i >= 0; i--) lane(d.audio[i], d.video.length + i, false, false);
+                for (i = 0; i < d.video.length; i++) lane(d.video[i], i, i > 0, i === 0 && !d.here); // the shots of a new edit stay in view
+                if (!d.here) main.openInViewer();
             });
             return '';
         }
-        var bin = app.project.rootItem.createBin(d.name), all = d.shots.concat(d.audio), items = [];
-        for (i = 0; i < d.over.length; i++) all.push(d.over[i][0]);
-        for (i = 0; i < all.length; i++) all[i] = new File(all[i]).fsName;
-        if (!app.project.importFiles(all, true, bin, false)) cpFail('Premiere Pro could not import the edit. The finished video is in the Auto-edit folder.');
-        for (i = 0; i < d.shots.length; i++) {
-            var it = cpFindItem(bin, all[i]);
-            if (!it) cpFail('This shot was not imported: ' + all[i]);
-            items.push(it);
+        var old = d.here ? cpSeq() : null, from = old ? old.getPlayerPosition().seconds : 0, bin = app.project.rootItem.createBin(d.name), loaded = {};
+        function load(t, n, see) { // each layer has its own bin
+            var sub = bin.createBin(t.name), paths = [], out = [], k, it, p;
+            for (k = 0; k < t.clips.length; k++) { p = t.clips[k][0] = new File(t.clips[k][0]).fsName; if (!loaded[p]) { loaded[p] = 1; paths.push(p); } }
+            if (paths.length && !app.project.importFiles(paths, true, sub, false)) cpFail('Premiere Pro could not import the edit. The finished video is in the folder of the edit.');
+            for (k = 0; k < t.clips.length; k++) {
+                p = t.clips[k][0];
+                if (loaded[p] === 1) {
+                    it = cpFindItem(sub, p);
+                    if (!it) cpFail('This clip was not imported: ' + p);
+                    loaded[p] = it;
+                    if (see) cpClear(it);
+                    try { it.name = t.clips[k][3]; it.setColorLabel(n % 15); } catch (e) {}
+                }
+                out.push(loaded[p]);
+            }
+            return out;
         }
-        var s = app.project.createNewSequenceFromClips(d.name, items, bin);
-        if (!s) cpFail('Premiere Pro could not make a new sequence. The shots are in the Project panel, in order.');
-        app.project.activeSequence = s;
-        for (i = 0; i < d.over.length; i++) cpAddFile(d.over[i][0], d.over[i][1], d.over[i][2], 'video');
-        for (i = 0; i < d.audio.length; i++) cpAddFile(d.audio[i], 0, d.length, 'audio');
+        var video = [], audio = [], s = old, first, sound;
+        for (i = 0; i < d.video.length; i++) video.push(load(d.video[i], i, i > 0));
+        for (i = 0; i < d.audio.length; i++) audio.push(load(d.audio[i], d.video.length + i, false));
+        if (!s) {
+            s = app.project.createNewSequenceFromClips(d.name, video[0], bin);
+            if (!s) cpFail('Premiere Pro could not make a new sequence. The clips are in the Project panel, in order.');
+            app.project.activeSequence = s;
+        }
+        function base(list) { for (var k = list.numTracks - 1; k >= 0; k--) if (!cpFree(list[k], from, from + d.length) || (list[k].isLocked && list[k].isLocked())) return k + 1; return 0; } // above everything that is there
+        function room(kind, need) { var has = (kind === 'video' ? s.videoTracks : s.audioTracks).numTracks; if (has < need) cpMoreTracks(s, kind, need - has); if ((kind === 'video' ? s.videoTracks : s.audioTracks).numTracks < need) cpFail('Add ' + (need - has) + ' empty ' + kind + ' tracks and try again.'); }
+        first = old ? base(s.videoTracks) : 0; sound = base(s.audioTracks);
+        room('video', first + video.length); room('audio', sound + audio.length);
+        var size = old ? Math.min(s.frameSizeHorizontal / d.W, s.frameSizeVertical / d.H) * 100 : 100;
+        function put(kind, no, items, clips) {
+            for (var k = 0; k < items.length; k++) {
+                var track = (kind === 'video' ? s.videoTracks : s.audioTracks)[no], at = from + clips[k][1];
+                track.overwriteClip(items[k], cpTime(at));
+                if (kind === 'video' && Math.abs(size - 100) > 0.1) for (var c = track.clips.numItems - 1; c >= 0; c--) if (Math.abs(track.clips[c].start.seconds - at) < 0.02) { cpMotion(track.clips[c]).properties[1].setValue(size, true); break; }
+            }
+        }
+        for (i = old ? 0 : 1; i < video.length; i++) put('video', first + i, video[i], d.video[i].clips);
+        for (i = 0; i < audio.length; i++) put('audio', sound + i, audio[i], d.audio[i].clips);
         return '';
     });
 }

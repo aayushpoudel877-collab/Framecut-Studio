@@ -7,7 +7,7 @@ const C = require('../captions.js'), S = require('../styles.js'), { premiere, af
 const w = (t, s, e, k) => ({ t, s, e, k });
 
 // The scripts of a page share their names, so one name used twice stops the whole page
-for (const page of fs.readdirSync(path.join(__dirname, '..')).filter(f => f.endsWith('.html'))) {
+for (const page of fs.readdirSync(path.join(__dirname, '..')).filter(f => f.endsWith('.html') && f !== 'panel.html')) {
   const src = [...fs.readFileSync(path.join(__dirname, '..', page), 'utf8').matchAll(/<script src="([^"]+)"/g)].map(m => fs.readFileSync(path.join(__dirname, '..', m[1]), 'utf8'));
   assert(src.length > 3, page); assert.doesNotThrow(() => new (require('vm').Script)(src.join('\n')), page);
 }
@@ -180,9 +180,14 @@ chat.shots.forEach(q => q.words.forEach(w => assert(w.s >= q.from / 30 - 0.001 &
   [cut, all].forEach(p => { assert.strictEqual(p.shots.flatMap(s => s.words).length, late.length); p.shots.forEach((s, i) => { assert(s.frames <= (t.max + 1.3) * 30 && s.at + s.span <= len + 0.05, 'shot ' + i); assert(!i || s.at >= p.shots[i - 1].at + p.shots[i - 1].span - 0.05, 'no part comes twice'); }); });
   assert.deepStrictEqual(Sc.missing(late, voice).map(p => p.map(Math.round)), [[0, 31]]); assert.deepStrictEqual(edit(said, {}, [[1, 2.1], [5, 6]]).shots.map(s => s.words.map(w => w.t).join(' ')), ['Hello', 'there', 'friends bye'], 'um goes with its sound');
 }
-fs.writeFileSync(tmp, JSON.stringify({ name: 'E', W: 1080, H: 1920, fps: 30, length: 3, shots: [__filename, tmp], starts: [0, 1], over: [[path.join(__dirname, 'shell.js'), 0.2, 1]], audio: [path.join(__dirname, 'gallery.html')] }));
-p = premiere(media, { usedTracks: 1 }); ok(p.run(`cpBuild(${T})`)); assert.deepStrictEqual(p.log.map(l => l[0]), ['bin', 'sequence', 'track added', 'alpha', 'place', 'sound']);
-const ae3 = afterEffects(media); ok(ae3.run(`cpBuild(${T})`)); assert.deepStrictEqual(ae3.log.find(l => l[0] === 'open'), ['open', 4]); assert.strictEqual(ae3.comp.list.length, media.length, 'the open composition is not touched');
+{ // an edit in layers: a new timeline, and on the open one above and beside everything that is there
+  const at = f => path.join(__dirname, f), [s1, s2, look, word, voice, pop] = ['shell.js', 'check.js', 'gallery.html', 'fake-ae.js', 'fake-pr.js', 'es3.js'].map(at), here = v => fs.writeFileSync(tmp, JSON.stringify({ name: 'E', W: 1080, H: 1920, fps: 30, length: 3, here: v, video: [{ name: 'Shots', clips: [[s1, 0, 1, 'Shot 1'], [s2, 1, 2, 'Shot 2']] }, { name: 'Look', clips: [[look, 0, 3, 'Shade']] }, { name: 'Words', clips: [[word, 0.2, 0.5, 'hello'], [word, 1, 0.5, 'hello']] }], audio: [{ name: 'Voice', clips: [[voice, 0, 3, 'Voice']] }, { name: 'Sounds', clips: [[pop, 0.5, 0.2, 'Pop'], [pop, 2, 0.2, 'Pop']] }] }));
+  here(0); p = premiere(media, { usedTracks: 1 }); ok(p.run(`cpBuild(${T})`)); assert.deepStrictEqual([p.video.numTracks, p.audio.numTracks], [3, 2]); const lie = l => Array.from(l).map(t => Array.from(t.clips).map(c => [path.win32.basename(c.projectItem.getMediaPath()), c.start.seconds].join(' ')));
+  assert.deepStrictEqual(lie(p.video).slice(1), [['gallery.html 0'], ['fake-ae.js 0.2', 'fake-ae.js 1']]); assert.deepStrictEqual(lie(p.audio), [['fake-pr.js 0'], ['es3.js 0.5', 'es3.js 2']]); assert.strictEqual(p.log.filter(l => l[0] === 'alpha').length, 2, 'only the layers over the shots are see-through');
+  here(1); p = premiere(media, { usedTracks: 2, tracks: 3, w: 540, h: 960 }); p.head.seconds = media[0].start + 0.5; const was = lie(p.video), t0 = p.head.seconds; ok(p.run(`cpBuild(${T})`)); assert.deepStrictEqual(lie(p.video).slice(0, 2), was.slice(0, 2), 'the clips of the user stay as they are'); assert.deepStrictEqual(lie(p.video)[2], [`shell.js ${t0}`, `check.js ${t0 + 1}`]); assert.deepStrictEqual([p.video.numTracks, p.audio.numTracks], [5, 3]); assert.strictEqual(p.video[2].clips[0].components[0].properties[1].v, 50, 'fits a smaller sequence'); assert(!p.log.some(l => l[0] === 'sequence'));
+  here(0); const q = afterEffects(media); ok(q.run(`cpBuild(${T})`)); const comps = q.log.filter(l => l[0] === 'comp').map(l => l[1]); assert.deepStrictEqual(comps.map(c => [c.name, c.list.length]), [['E', 6], ['Sounds', 2], ['Words', 2]]); assert.deepStrictEqual(comps[0].list.map(l => l.name), ['Sounds', 'Voice', 'Shot 2', 'Shot 1', 'Look', 'Words']); assert.strictEqual(q.comp.list.length, media.length, 'the open composition is not touched');
+  here(1); const r = afterEffects(media), n = r.comp.list.length, t1 = r.comp.time; ok(r.run(`cpBuild(${T})`)); assert.deepStrictEqual(r.comp.list.slice(n).map(l => [l.name, l.startTime]), ['Sounds', 'Voice', 'Shots', 'Look', 'Words'].map(x => [x, t1]));
+}
 // own script: words keep the editor's spelling and land on the voice, heard or not
 const Sc = require('../script.js');
 {
@@ -254,6 +259,11 @@ const { tint } = require('../styles.js'); assert.deepStrictEqual(tint(['#ff3b6b'
   const paper = draw((x, y) => ring(x, y) > 30 ? [254, 254, 253, 255] : [226, 34, 40, 255]); near(paper.main, '#e22228', 'white paper is not a logo colour'); near(draw((x, y) => ring(x, y) > 20 ? [14, 120, 70, 255] : [255, 255, 255, 255]).main, '#0e7846', 'a coloured ground is');
   const sun = draw(x => [250 - x * 1.2, 180 - x * 1.7, 40 + x * 2, 255]); assert(sun.own && !two.own && !paper.own, 'finds a gradient'); const grey = draw((x, y) => ring(x, y) > 30 ? [255, 255, 255, 255] : [17, 17, 17, 255]); assert(grey.mono);
   for (const p of [two, paper, sun, grey, Object.assign({}, two, { main: '#0c265c', edge: '#ffffff' })]) { const k = Lo.paints(p); assert(Lo.contrast(k.edge.fill[0], k.edge.edge) >= 2.9, 'a stroke stands out from its letters: ' + [k.edge.fill[0], k.edge.edge]); [k.blend, k.plain, k.second].forEach(q => q.fill.forEach(c => assert(Lo.contrast(c, '#15181d') > 4, c + ' is too dark for a video'))); assert(Lo.contrast(k.box.ink, p.main) >= 2.3); }
+  { // a reel style in the colours of a logo: as easy to read as in its own
+    const bright = { a: '#f7b733', b: '#ffffff', ink: '#ffffff', card: '#120d05' }, deep = { a: '#17407c', b: '#58a9de', c: '#f68b1d', ink: '#17407c', card: '#ffffff' };
+    for (const p of [two, paper, sun, grey]) { const x = Lo.wear(bright, p), y = Lo.wear(deep, p); assert(Lo.contrast(x.a, '#15181d') > 4 && !x.ink && Lo.contrast(x.card, '#ffffff') > 12, 'bright style: ' + JSON.stringify(x)); assert(Lo.contrast(y.a, '#ffffff') >= 3 && Lo.contrast(y.ink, '#ffffff') >= 3 && !y.card && y.c, 'deep style: ' + JSON.stringify(y)); }
+    assert(!Lo.wear(Object.assign({ turn: 'mood' }, bright), two).b, 'red stays a warning'); assert.deepStrictEqual(Object.keys(Lo.dye({ a: '#ffffff', b: '#ff8a3c' }, two)), ['b'], 'a white flash stays white'); assert.deepStrictEqual(Lo.dye({}, two), {});
+  }
   const said = C.group('We help you grow your business fast. Save 5,000 rupees today! It is FREE for every student. Learn editing with real projects and build something people remember forever now'.split(' ').map((x, i) => w(x, i * 0.4, i * 0.4 + 0.35)), 4), kinds = (p, y) => Lo.roles(said, p, y).map((r, i) => r[said[i].key]), all = kinds(two);
   ['blend', 'plain', 'edge'].forEach(k => assert(all.includes(k), k + ' is never used: ' + all)); all.forEach((k, i) => assert(i < 2 || k !== all[i - 1] || k !== all[i - 2], 'three the same: ' + all)); assert.strictEqual(all[said.findIndex(c => /5,000/.test(c.words[c.key].t))], 'plain', 'a number is plain');
   const under = Array.from({ length: 40 }, () => [0.1, 0.1, 0.1, 0.1, 0.1, 0.9, 0.1, 0.1, 0, 0, 0, 0, 0, 0, 0.4, 0]); assert(kinds(Object.assign({ under }, two), 0.7).every(k => k === 'edge'), 'bright picture: stroke'); assert(kinds(Object.assign({ under }, two), 0.8).every(k => k === 'edge'), 'busy picture: stroke'); assert.deepStrictEqual(kinds(Object.assign({ under }, two), 0.2), all, 'a calm part of the same picture changes nothing');
@@ -356,10 +366,11 @@ for (const make of [premiere, afterEffects]) {
     On.get = async () => { throw new Error('No answer'); }; await assert.rejects(On.search('sounds', 'x', true), /No answer/); On.get = real;
   })());
 }
-// every panel is in the manifest and in the tool bar, and loads files that exist
+// the manifest opens the one window, its tabs are the pages there are, and every page loads files that exist
 {
-  const manifest = fs.readFileSync(path.join(__dirname, '../CSXS/manifest.xml'), 'utf8'), bar = fs.readFileSync(path.join(__dirname, '../common.js'), 'utf8'), pages = fs.readdirSync(path.join(__dirname, '..')).filter(f => f.endsWith('.html'));
-  pages.forEach(f => { const id = f === 'index.html' ? 'main' : f.slice(0, -5); assert(manifest.includes(`<MainPath>./${f}</MainPath>`) && manifest.split(`"com.captionpanel.${id}"`).length === 3, f); assert(new RegExp(`\\b${id}: '`).test(bar), id); [...fs.readFileSync(path.join(__dirname, '..', f), 'utf8').matchAll(/(?:src|href)="([^"#]+)"/g)].forEach(m => assert(fs.existsSync(path.join(__dirname, '..', m[1])), `${f}: ${m[1]}`)); });
+  const manifest = fs.readFileSync(path.join(__dirname, '../CSXS/manifest.xml'), 'utf8'), bar = fs.readFileSync(path.join(__dirname, '../common.js'), 'utf8'), pages = fs.readdirSync(path.join(__dirname, '..')).filter(f => f.endsWith('.html') && f !== 'panel.html'), shell = fs.readFileSync(path.join(__dirname, '../panel.html'), 'utf8'), names = s => /const TOOLS = ({[^}]+})/.exec(s)[1], list = s => Object.entries(new Function('return ' + names(s))()).sort();
+  assert(manifest.includes('<MainPath>./panel.html</MainPath>')); assert.deepStrictEqual(list(shell), list(bar), 'both lists of tools are the same');
+  pages.forEach(f => { const id = f === 'index.html' ? 'main' : f.slice(0, -5); assert(names(shell).includes(`${id}: '`), f); assert(new RegExp(`\\b${id}: '`).test(bar), id); [...fs.readFileSync(path.join(__dirname, '..', f), 'utf8').matchAll(/(?:src|href)="([^"#]+)"/g)].forEach(m => assert(fs.existsSync(path.join(__dirname, '..', m[1])), `${f}: ${m[1]}`)); });
   assert.strictEqual(pages.length, 12);
   const blame = new Function('path', bar.match(/^function blame[\s\S]*?\n}/m)[0] + '; return blame;')(path); // which file is the reason
   assert.strictEqual(blame('[in#0 @ 01] Error opening input: No such file or directory\nError opening input file D:/no folder/a. b.mp4.\r\nError opening input files: No such file or directory'), '"a. b.mp4" was not found. It may have been moved, renamed or deleted.');

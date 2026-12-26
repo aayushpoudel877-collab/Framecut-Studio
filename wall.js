@@ -53,7 +53,8 @@ function wall(names, show, onPick, [W, H] = [160, 100]) {
     const g = cv.getContext('2d'), draw = t => show(i, g, W, H, t);
     b.onmouseenter = b.onfocus = () => { hover = { draw, from: performance.now() }; };
     b.onmouseleave = b.onblur = () => { if (hover && hover.draw === draw) { hover = null; draw(null); } };
-    b.onclick = () => onPick(i);
+    const put = document.createElement('span'); put.className = 'put'; put.title = 'Put it on the timeline'; b.append(put); // + chooses it and presses the main button in one click
+    b.onclick = e => { onPick(i); if (e.target === put) { const main = [...document.querySelectorAll('footer .main')].find(m => !m.hidden); if (main && !main.disabled) main.click(); else if (main && !locked) say('Press Listen to timeline first. Then + puts this style on your video.'); } };
     $('wall').append(b); const tile = { b, draw, seen: false }; b.tile = tile; wallTiles.push(tile); seeing.observe(b);
     return b;
   });

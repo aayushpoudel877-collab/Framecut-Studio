@@ -16,6 +16,12 @@
     <canvas id="preview" width="540" height="960" aria-label="Preview of the edit"></canvas>
     <video id="result" controls loop hidden aria-label="Your finished edit"></video>
     <p id="about"></p>
+    <div id="mark" role="group" aria-label="Your logo">
+      <img id="mark-pic" alt="Your logo" hidden>
+      <button id="logo">Add your logo</button>
+      <label id="mark-use" hidden><input type="checkbox" id="tint" checked> Use its colours</label>
+      <span id="mark-note">Captions, animations and effects take its colours.</span>
+    </div>
     <div id="colours" role="group" aria-label="Colours of the style"></div>
   </section>
   <section id="work">
@@ -41,10 +47,8 @@
       <ul id="clips"></ul>
       <button id="add-media">Add pictures or videos</button>
       <h2>Your brand</h2>
-      <p class="empty">Fill in what you want to show. The last card and the corner logo use these. They stay on this PC.</p>
+      <p class="empty">Fill in what you want to show. The last card uses these, with the logo you add under the preview. They stay on this PC.</p>
       <div id="brand" class="fields"></div>
-      <button id="logo">Choose a logo</button>
-      <button id="logo-colours" hidden>Use its colours for this style</button>
     </div>
     <div id="list" role="tabpanel" aria-labelledby="tab-list" hidden></div>
   </section>
@@ -54,11 +58,13 @@
   <label>Music <select id="music"></select></label>
   <label>Pauses <select id="pauses"><option value="cut">Cut them out</option><option value="keep">Keep the whole video</option></select></label>
   <label><input type="checkbox" id="effects" checked> Sound effects</label>
-  <label><input type="checkbox" id="behind" checked> Behind the person</label>
+  <label>Animations <select id="motion"><option value="full">Often</option><option value="few">A few</option><option value="none">None</option></select></label>
+  <label title="Big words and animations go behind you. Without it there are no animations."><input type="checkbox" id="behind" checked> Behind the person</label>
   <label><input type="checkbox" id="ending" checked> Last card</label>
+  <label>Put it on <select id="where"><option value="new">A new timeline</option><option value="here">My open timeline, at the playhead</option></select></label>
   <button id="plan">Plan the edit</button>
-  <button id="make" class="main">Make the edit</button>
-  <button id="add" class="main" hidden>Put on timeline</button>
+  <button id="make" class="main">Make and place on timeline</button>
+  <button id="add" hidden>Put it on again</button>
 </footer>
 <script src="captions.js"></script>
 <script src="script.js"></script>
@@ -77,7 +83,9 @@
 <script src="graphics-list.js"></script>
 <script src="director.js"></script>
 <script src="reel-draw.js"></script>
+<script src="motion.js"></script>
 <script src="reel-list.js"></script>
+<script src="reel-more.js"></script>
 <script src="reel.js"></script>
 </body>
 </html>

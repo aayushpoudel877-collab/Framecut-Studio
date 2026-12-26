@@ -81,7 +81,7 @@ async function text(info, words, preset, y, file, end, depth, shots) {
 // ---------- the button ----------
 let working = false;
 async function make() {
-  if (!clips.length) throw new Error('Add your clips or photos first.');
+  if (!clips.length) throw new Error('Add your clips or photos first.'); await ready();
   const t = T[now], [app, project] = (await host('cpHome()')).split('\t').map(decodeURIComponent), [W, H] = $('shape').value.split('x').map(Number), info = { W, H, rate: '30/1', fps: FPS, project, app }, length = +$('length').value;
   if (t.kind === 'Photos' && clips.length < 3) throw new Error(`${t.name} needs at least 3 photos or clips.`);
   for (let i = 0; i < clips.length; i++) await study(clips[i], `Watching clip ${i + 1} of ${clips.length}`);
@@ -92,26 +92,21 @@ async function make() {
   if (!plan.shots.length) throw new Error('No usable moments were found in these clips.');
   const name = stampName(t.name), dir = path.join(outFolder(info, 'Auto-edit'), name); fs.mkdirSync(dir);
   made = { plan, info, name, dir }; $('result').hidden = true; $('preview').hidden = false; $('preview').width = W / 3; $('preview').height = H / 3;
-  const shots = await draw(info, plan, dir), texts = [], title = $('title').value.trim();
+  const shots = await draw(info, plan, dir), layers = await overlays(info, plan, dir), texts = [], title = $('title').value.trim();
   if (t.kind === 'Talking') texts.push(await text(info, plan.shots.flatMap(s => s.words), t.caps, 0.7, path.join(dir, 'Captions.mov'), plan.total, $('depth').value, shots));
   if (title) { const w = title.split(/\s+/); texts.push(await text(info, w.map((x, i) => ({ t: x, s: 0.15 + i * 0.28, e: 0.15 + (i + 1) * 0.28 + (i === w.length - 1 ? 1.4 : 0) })), t.title || 'Poster', t.kind === 'Talking' ? 0.22 : 0.72, path.join(dir, 'Title.mov'), plan.total)); }
   say('Mixing the sound', null);
-  const audio = await mix(plan, dir, start), done = await finish(info, plan, dir, shots, texts.map(t => [t]), audio);
-  Object.assign(made, { shots, texts, audio, video: done.out });
+  const audio = await mix(plan, dir, start), done = await finish(info, plan, dir, shots, layers.concat(texts.map(t => ({ clips: [t] }))).filter(l => l.clips.length).map(l => l.clips), audio.files);
+  Object.assign(made, { shots, layers: layers.concat(texts.map(t => { const name = path.basename(t[0], '.mov'); return { name, clips: [[...t, name]] }; })), sounds: audio.layers, video: done.out });
   $('result').src = 'file:///' + done.small.replace(/\\/g, '/'); $('result').hidden = false; $('preview').hidden = true;
   $('add').hidden = $('again').hidden = false;
-  say(`Done: ${shots.length} shots, ${(plan.total / FPS).toFixed(1)} seconds. Watch it, then put it on the timeline.` + (song || t.kind === 'Talking' ? '' : ' There is no music yet, so add a song here or a trending sound when you post.') + (t.kind === 'Talking' ? (plan.total / FPS < length ? whole(words, plan.total / FPS) : ` It stops at ${length} seconds because of Length. Pick Whole talk to have all of it.`) + scriptNote + personNote : ''));
+  const where = await placed(wherever() === 'here');
+  say(`Done: ${shots.length} shots, ${(plan.total / FPS).toFixed(1)} seconds. ${where}` + (song || t.kind === 'Talking' ? '' : ' There is no music yet, so add a song here or a trending sound when you post.') + (t.kind === 'Talking' ? (plan.total / FPS < length ? whole(words, plan.total / FPS) : ` It stops at ${length} seconds because of Length. Pick Whole talk to have all of it.`) + scriptNote + personNote : ''));
   $('result').play().catch(() => {});
 }
 const press = fresh => busy(async () => { working = true; if (fresh) turn++; else turn = 0; $('add').hidden = $('again').hidden = true; try { await make(); } catch (e) { made = null; throw e; } finally { working = false; } });
 $('make').onclick = () => press(false); $('again').onclick = () => press(true);
-$('add').onclick = () => busy(async () => {
-  say('Building the timeline', null);
-  const { plan, info } = made, json = path.join(TMP, 'auto.json');
-  fs.writeFileSync(json, JSON.stringify({ name: made.name, W: info.W, H: info.H, fps: FPS, length: plan.total / FPS, shots: made.shots, starts: plan.shots.map(s => s.from / FPS), over: made.texts, audio: made.audio }));
-  await host(`cpBuild(${JSON.stringify(json)})`);
-  say(`"${made.name}" is a new ${info.app === 'AEFT' ? 'composition' : 'sequence'}, with every shot, text and sound on its own.`);
-});
+$('add').onclick = () => busy(async () => say(await placed(wherever() === 'here')));
 const tiles = wall(T.map(t => t.name), demo, i => choose(i));
 filter($('cats'), new Set(T.map(t => t.kind)), n => tiles.forEach((b, i) => { b.hidden = n !== 'All' && T[i].kind !== n; }));
 $('script').value = localStorage.getItem('script') || ''; $('script').oninput = () => localStorage.setItem('script', $('script').value);

@@ -163,14 +163,22 @@
     return { rows: more, words, end: more.length ? last.end : 0 };
   }
 
-  function plan(words, look, { media = [], fps = 30, ending = 0 } = {}) {
+  // A mix wears another style in each part of the reel. A part ends with a sentence, after five seconds or more.
+  const worn = (look, r) => look.mix ? look.mix[(r.part || 0) % look.mix.length] : look;
+  function split(rows) {
+    let part = 0, from = rows[0].start;
+    rows.forEach((r, i) => { const p = rows[i - 1], long = r.start - from; if (p && (long > 5 && ENDS.test(p.words[p.words.length - 1].t) || long > 8 && r.start - p.end > 0.25 || long > 11)) { part++; from = r.start; } r.part = part; });
+  }
+
+  function plan(words, look, { media = [], fps = 30, ending = 0, motion = 'full' } = {}) {
     words = mark(words); const rows = groups(words, look.max || 4, look.wide || 20).map(ws => ({ words: ws, start: ws[0].s, end: ws[ws.length - 1].e }));
-    if (!rows.length) return []; const total = rows[rows.length - 1].end, menu = Object.assign({ behind: 8, stage: 16, card: 14, icons: 3, number: 5, list: 1, top: 7, roll: 0, swap: 0, window: 0, cta: 0 }, look.menu); // seconds to wait before the same thing again; false: this look never does it
+    if (!rows.length) return []; if (look.mix) split(rows); const mix = look, total = rows[rows.length - 1].end, menuOf = look => Object.assign({ behind: 8, stage: 16, card: 14, icons: 3, number: 5, list: 1, top: 7, roll: 0, swap: 0, window: 0, cta: 0 }, look.menu); let menu = menuOf(look); // seconds to wait before the same thing again; false: this look never does it
     let until = -9; const last = {}, listed = t => menu.list !== false && t - busy > 0.9 && t - (last.list === undefined ? -9 : last.list) > 4, due = (k, t, less = 0) => menu[k] !== false && t >= until && t - (last[k] === undefined ? -99 : last[k]) >= menu[k] - less; let busy = -9, prev = '', step = 0; const shown = new Set(); // words that were already big
     const used = new Set(), worth = r => { const v = r && about(r.words).value; return v ? { pct: 3, money: 3, count: 2, time: 1 }[v.kind] || 0 : 0; }; // a number is worth more than the phrase before it
     const item = ws => { ws = ws.slice(); while (ws.length > 1 && dull(bare(ws[0].t))) ws.shift(); while (ws.length > 1 && /^(र|वा|अनि|and|or|पनि|त|नै)$/.test(bare(ws[ws.length - 1].t))) ws.pop(); return { t: ws.map(w => w.t.replace(/[,.]$/, '')).join(' '), s: ws[0].s, icon: ws.map(w => icon(bare(w.t))).find(Boolean) || null }; }
     rows.forEach((r, i) => {
       if (r.taken) return; // part of a list or a step card
+      if (mix.mix) { look = worn(mix, r); menu = menuOf(look); }
       const k = key(r.words), a = about(r.words), t = r.start, next = rows[i + 1], one = r.words.length <= 2 || r.words[k.at].t.length <= 9, stay = (next ? next.start : r.end + 0.4) - t; Object.assign(r, { key: k.at, weight: k.weight, about: a, style: look.words || 'chest', graphic: null });
       const word = stem(bare(r.words[k.at].t)), fresh = !shown.has(word); if (!a.order && step && THEN.test(bare(r.words[0].t))) a.order = step + 1;
       const show = (kind, more = {}, at = 0) => { r.graphic = Object.assign({ kind, at }, more); last[kind] = t; if (kind !== 'icons') { busy = t; until = t + LEAST[kind] + 0.1; } prev = kind; };
@@ -199,7 +207,22 @@
       const want = total * (n + 0.8) / (left.length + 0.4), free = rows.filter((r, i) => i && (r.style === 'chest' || r.style === 'small') && (!r.graphic || r.graphic.kind === 'icons') && !big().some(o => o !== r && Math.abs(o.start - r.start) < 1.7));
       const r = free.sort((a, b) => Math.abs(a.start - want) - Math.abs(b.start - want))[0]; if (r) r.graphic = { kind: n % 2 && menu.window !== false || menu.roll === false ? 'window' : 'roll', at: 0, media: m };
     });
-    return time(rows, fps, total + ending, look);
+    return time(cast(rows, mix, motion), fps, total + ending, mix);
+  }
+  // Which phrases bring an animation, and which one: what the words are about first, a quiet one that goes with anything when nothing has moved for a while. how: 'full', 'few' or 'none'
+  const SOFT = ['beams', 'dust', 'wave', 'rays'], crowded = g => !!g && g.kind !== 'icons', near = (rows, r) => rows.some(o => crowded(o.graphic) && o.start < r.start + 1.5 && r.start < o.start + LEAST[o.graphic.kind] + 0.2);
+  function cast(rows, look, how) {
+    const { TOPIC, CALM } = root.Motion, gone = []; let last = -99, turn = 0; if (how === 'none') return rows;
+    const quiet = list => { for (let k = 0; k < list.length; k++) { const m = list[turn++ % list.length]; if (!gone.slice(-2).includes(m)) return m; } return list[0]; };
+    rows.forEach((r, i) => {
+      const calm = worn(look, r).calm || CALM, a = r.about, big = r.style === 'behind' || r.style === 'stage', since = r.start - last, few = how === 'few'; if (near(rows, r)) return;
+      let kind = a.up ? 'grow' : a.down ? 'fall' : a.bad && !a.icon ? 'alarm' : TOPIC[a.icon]; if (gone.slice(-2).includes(kind)) kind = null; if (!kind && !i) kind = quiet(calm);
+      if (kind ? i && since < (few ? 10 : 4.4) : few || since < 7.5) return; if (!kind) kind = quiet(calm);
+      if (big && !SOFT.includes(kind)) kind = quiet(SOFT); // a big word needs the room behind the person
+      if (r.graphic && !SOFT.includes(kind)) { if (/^brand:/.test(r.graphic.icon)) kind = quiet(SOFT); else r.graphic = null; } // the animation says it better than the small icon
+      r.motion = kind; gone.push(kind); last = r.start;
+    });
+    return rows;
   }
   // The user's choice for phrase i: 'none', 'icons:clock', 'number', 'number:up', 'list', 'top:search', 'roll:<file>', 'cta:follow'
   function give(rows, i, value, media = []) {
@@ -217,9 +240,10 @@
   }
   const what = r => { const g = r.graphic; return !g ? 'none' : g.kind === 'icons' ? 'icons:' + g.icon : g.kind === 'number' && !g.value ? 'number:' + g.trend : g.act ? `${g.kind}:${g.act}` : g.media ? `${g.kind}:${g.media.path}` : g.kind; };
   // Without the person cut out, nothing can go behind them
-  function plain(rows, look) {
+  function plain(rows, mix) {
     rows.forEach(r => {
-      if (r.style === 'behind') r.style = 'chest'; else if (r.style === 'stage') r.style = 'card'; const g = r.graphic; if (!g) return;
+      const look = worn(mix, r);
+      r.motion = null; if (r.style === 'behind') r.style = 'chest'; else if (r.style === 'stage') r.style = 'card'; const g = r.graphic; if (!g) return;
       if (g.kind === 'swap' || g.kind === 'window' && look.window !== 'retro') g.kind = 'roll'; else if (g.kind === 'number' && !look.number.full && (!g.value || look.number.kind === 'behind')) r.graphic = null;
     });
     return rows;
@@ -233,18 +257,22 @@
       if (r.graphic) { const g = r.graphic, w = r.words[Math.min(g.at || 0, r.words.length - 1)]; g.from = Math.max(0, (g.kind === 'swap' || g.kind === 'list' || g.kind === 'roll' ? r.start : w.s) - 0.08); g.to = Math.max(g.from + LEAST[g.kind], r.end + 0.15); if (g.until) g.to = Math.max(g.to, g.until + 0.2); if (g.items) g.to = Math.max(g.to, g.items[g.items.length - 1].s + 1.1); if (g.kind === 'roll' || g.kind === 'window') g.to = Math.min(g.to, g.from + 2.2); }
     });
     // A graphic that fills the screen makes room for the next big word
-    rows.forEach((r, i) => { const g = r.graphic; if (!g || !(fills(g, look) || g.kind === 'list' || g.kind === 'cta')) return; const big = rows.slice(i + 1).find(o => (o.style === 'behind' || o.style === 'stage' || o.style === 'card') && o.from > g.from + 0.9); if (big) g.to = Math.min(g.to, big.from - 2 * f); });
+    rows.forEach((r, i) => { const g = r.graphic; if (!g || !(fills(g, worn(look, r)) || g.kind === 'list' || g.kind === 'cta')) return; const big = rows.slice(i + 1).find(o => (o.style === 'behind' || o.style === 'stage' || o.style === 'card') && o.from > g.from + 0.9); if (big) g.to = Math.min(g.to, big.from - 2 * f); });
     // An icon goes when the next words need its place
-    rows.forEach((r, i) => { const g = r.graphic; if (!g || g.kind !== 'icons' || !look.icon) return; const next = rows.slice(i + 1).find(o => /head|card/.test(look.icon.where) ? /behind|stage|card/.test(o.style) : o.style !== 'none'); if (next && next.from < g.to) { g.to = Math.max(r.from + 0.2, next.from - f); g.from = Math.max(r.from, Math.min(g.from, g.to - 0.9)); } });
+    rows.forEach((r, i) => { const g = r.graphic, { icon } = worn(look, r); if (!g || g.kind !== 'icons' || !icon) return; const next = rows.slice(i + 1).find(o => /head|card/.test(icon.where) ? /behind|stage|card/.test(o.style) : o.style !== 'none'); if (next && next.from < g.to) { g.to = Math.max(r.from + 0.2, next.from - f); g.from = Math.max(r.from, Math.min(g.from, g.to - 0.9)); } });
     let later = null; for (let i = rows.length - 1; i >= 0; i--) { const g = rows[i].graphic; if (!g) continue; g.to = Math.min(g.to, total, later ? later.from - 2 * f : total); later = g; }
     // A graphic that hides the words, or gives them another look, ends between two phrases
     rows.forEach((r, i) => {
-      const g = r.graphic; if (!g || !(fills(g, look) || g.kind === 'list' || g.kind === 'swap' || g.kind === 'top' && look.cards === 'chest')) return;
+      const g = r.graphic; if (!g || !(fills(g, worn(look, r)) || g.kind === 'list' || g.kind === 'swap' || g.kind === 'top' && worn(look, r).cards === 'chest')) return;
       const o = rows.find(o => o.style !== 'none' && o.from < g.to - 0.02 && o.to > g.to + 0.02), next = rows.slice(i + 1).find(x => x.graphic); if (!o) return;
       if (o !== r && o.from - g.from > 0.8 && g.to - o.from < (o.to - o.from) * 0.55) g.to = o.from - f; else g.to = Math.min(o.to, next ? next.graphic.from - 2 * f : total);
     });
+    rows.forEach((r, i) => { // animations end before a graphic that needs the room, and before the next one
+      r.move = null; if (!r.motion) return; const from = Math.max(0, r.start - 0.12), stop = Math.min(total, ...rows.filter(o => o !== r && crowded(o.graphic) && o.graphic.to > from + 0.04).map(o => o.graphic.from - 2 * f), ...rows.slice(i + 1).filter(o => o.motion).map(o => o.start - 0.12 - 2 * f)), to = Math.min(Math.max(from + 2.6, Math.min(r.end + 0.5, from + 3.8)), stop);
+      if (to - from >= 0.9) r.move = { kind: r.motion, from, to, word: r.words.map(w => w.t).join(' ').replace(/[.,!?।]+$/, '') };
+    });
     rows.forEach(r => { // words step aside while a graphic with its own words fills the screen
-      r.under = null; r.above = false; rows.forEach(o => { const g = o.graphic; if (g && g.from < r.to - 0.05 && g.to > r.from + 0.05) { if (g.kind === 'cta') r.above = true; if (fills(g, look) || g.kind === 'swap' || g.kind === 'top' && look.cards === 'chest') r.under = g.kind; if (g.kind === 'list' && o !== r) r.under = r.under || 'list'; } });
+      r.under = null; r.above = false; rows.forEach(o => { const g = o.graphic; if (g && g.from < r.to - 0.05 && g.to > r.from + 0.05) { if (g.kind === 'cta') r.above = true; if (fills(g, worn(look, o)) || g.kind === 'swap' || g.kind === 'top' && worn(look, o).cards === 'chest') r.under = g.kind; if (g.kind === 'list' && o !== r) r.under = r.under || 'list'; } });
     });
     return rows;
   }
@@ -263,7 +291,8 @@
       const key = r.words[r.key], at = key.on;
       if (!r.under && (r.style === 'behind' || r.style === 'stage')) { hit('boom', at, i ? 0 : 1); hit('whoosh', r.from - 0.05, -2); if (i && r.start - rows[i - 1].end > 0.12 && at > 2.2) hit('riser', at - 0.02, 0); }
       else if (!r.under && r.style === 'card') { hit('hit', at); hit('swipe', r.from); }
-      else if (!r.under && r.style === 'chest' && r.weight > 4 && i % 2 === 0) hit(look.word || 'tick', at, -2);
+      else if (!r.under && r.style === 'chest' && r.weight > 4 && i % 2 === 0) hit(worn(look, r).word || 'tick', at, -2);
+      if (r.move) hit(r.move.kind === 'alarm' ? 'hit' : 'whoosh', r.move.from, -5);
       const g = r.graphic; if (!g) return;
       if (g.kind === 'icons') hit('pop', g.from + 0.05); else if (g.kind === 'roll') { hit('swipe', g.from); if (g.to < r.to + 3) hit('whoosh', g.to, -4); } else if (g.kind === 'window') { hit('click', g.from); hit('swipe', g.from + 0.05, -4); } else if (g.kind === 'swap') { hit('swipe', g.from, 1); hit('boom', g.from + 0.12, -4); }
       else if (g.kind === 'number') { hit('swipe', g.from); hit('type', g.from + 0.35, -3); hit(g.trend === 'down' ? 'hit' : 'ding', g.from + Math.min(1, (g.to - g.from) * 0.6)); }
@@ -275,6 +304,6 @@
     return out.sort((a, b) => a.at - b.at);
   }
 
-  root.Director = { plan, time, phrases, give, what, plain, groups, key, title, about, icon, emoji, dress, ICON, EMOJI, picture, sounds, SHOW, STYLE, LOUD, bare, dull, number };
+  root.Director = { SOFT, plan, time, phrases, give, what, plain, groups, key, title, about, icon, emoji, dress, ICON, EMOJI, picture, sounds, SHOW, STYLE, LOUD, bare, dull, number };
   if (typeof module !== 'undefined' && module.exports) module.exports = root.Director;
-})(typeof window === 'undefined' ? { Captions: require('./captions.js') } : window);
+})(typeof window === 'undefined' ? { Captions: require('./captions.js'), Motion: require('./motion.js') } : window);

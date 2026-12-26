@@ -90,8 +90,7 @@ $('sync').onclick = () => queue(async () => {
 // ---------- new layers ----------
 $('text').onclick = () => queue(async () => {
   if (isAE) return call('layer', { kind: 'text', seconds: number($('long')), colour: $('tint').value }, 'Text layer');
-  if (window.__adobe_cep__.requestOpenExtension) window.__adobe_cep__.requestOpenExtension('com.captionpanel.graphics', '');
-  say('Premiere Pro lets no plugin add its own text layers. The Graphics panel has titles you can type into.');
+  say('Premiere Pro lets no plugin add its own text layers. Graphics has titles you can type into.'); openTool('graphics');
 });
 // A picture at the playhead, made to the size of the frame so that it sits right whatever the scaling setting of the app is
 async function place(from, name, fit) {

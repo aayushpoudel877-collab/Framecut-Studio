@@ -1,4 +1,14 @@
 // Shared by all panels: talking to the app, running tools, writing see-through clips.
+// In the one window (panel.html) every tool is a frame. Adobe gives its bridge, and in some versions Node, only to the window around them.
+const framed = window.parent !== window; let away = false;
+if (framed) {
+  if (!window.__adobe_cep__) window.__adobe_cep__ = parent.__adobe_cep__;
+  ['require', 'process', 'Buffer'].forEach(k => { if (!window[k]) window[k] = parent[k]; });
+  const next = window.requestAnimationFrame.bind(window), waiting = []; // previews rest while another tab is open
+  window.requestAnimationFrame = f => away ? waiting.push(f) : next(f);
+  addEventListener('away', () => { away = true; document.querySelectorAll('video, audio').forEach(v => v.pause()); if (typeof player !== 'undefined' && player) player.pause(); });
+  addEventListener('back', () => { away = false; waiting.splice(0).forEach(next); dispatchEvent(new Event('resize')); });
+}
 const { spawn } = require('child_process');
 const fs = require('fs'), os = require('os'), path = require('path');
 const $ = id => document.getElementById(id);
@@ -80,14 +90,14 @@ details.onclick = () => {
   document.body.append(t); t.select(); document.execCommand('copy'); t.remove(); details.textContent = 'Copied'; details.focus();
 };
 // When the graphics program is restarted, everything drawn so far is lost and later frames come out empty, without an error. card says when that happens.
-const card = document.createElement('canvas').getContext('webgl'); let resets = 0;
+const card = framed && parent.card || document.createElement('canvas').getContext('webgl'); let resets = 0;
 if (card) { card.canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); resets++; }); }
 const cardGone = () => { if (!card) return false; const px = new Uint8Array([9, 9, 9, 9]); card.readPixels(0, 0, 1, 1, card.RGBA, card.UNSIGNED_BYTE, px); return px[0] === 9; }; // no answer leaves the nines
 let locked = false;
 async function busy(work) {
   if (locked) return; // one job at a time
   snapped = snapshot && JSON.parse(JSON.stringify(snapshot())); // the settings may be changed while the clip is drawn
-  locked = true; stopped = false;
+  locked = true; stopped = false; if (framed) parent.working(TOOL, true);
   const buttons = [...document.querySelectorAll('.main, header button, footer button')], was = buttons.map(b => b.disabled);
   buttons.forEach(b => { b.disabled = true; });
   for (let again = 2; again--;) {
@@ -97,7 +107,7 @@ async function busy(work) {
       await new Promise(ok => setTimeout(ok, 500));
     }
   }
-  buttons.forEach((b, i) => { b.disabled = was[i]; }); locked = false;
+  buttons.forEach((b, i) => { b.disabled = was[i]; }); locked = false; if (framed) parent.working(TOOL, false);
 }
 addEventListener('beforeunload', stop); // closing the panel must not leave Whisper running
 $('cancel').onclick = () => $('cancel').textContent === 'Close' ? say('') : stop();
@@ -210,8 +220,10 @@ function changeable(get, put) {
       const tile = document.querySelector('#wall [aria-pressed=true]'); if (tile) tile.scrollIntoView({ block: 'nearest' });
       return say('Change what you like, then press Update clip.' + (note || ''));
     }
+    if (other && framed) { say(''); const w = await parent.showTool(other); for (let i = 0; i < 40 && !w.document.querySelector('#wall [aria-pressed=true]'); i++) await new Promise(ok => setTimeout(ok, 100)); return void w.openClip(); }
     throw new Error(other ? `This clip was made in ${TOOLS[other]}. Open ${TOOLS[other]}, then press Change clip there.` : 'No clip from this panel here. Put the playhead on one, or select it, then try again. Clips made with an older version of this panel cannot be opened again.');
   });
+  window.openClip = () => open.onclick();
   const update = button('Update clip', 'main if-change'); update.onclick = () => $('add').onclick();
   const box = document.createElement('span'), leave = button('Stop changing', 'if-change', async () => { mode(null); await put(before); say(''); }), add = $('add'); // stay together when the bar wraps
   box.className = 'go'; add.classList.add('if-new'); add.replaceWith(box); box.append(open, leave, add, update);
@@ -240,13 +252,9 @@ if ($('language')) { // every language Whisper knows, after the usual four
 }
 
 // ---------- the other tools ----------
-{
+const openTool = id => { if (framed) parent.showTool(id); else if (!locked) location.href = `${id === 'main' ? 'index' : id}.html`; };
+if (!framed) { // a page opened by itself, as the tests do
   const nav = document.createElement('nav'); nav.setAttribute('aria-label', 'Tools');
-  Object.entries(TOOLS).forEach(([id, name]) => {
-    const page = `${id === 'main' ? 'index' : id}.html`, here = id === TOOL, b = document.createElement('button'), cep = window.__adobe_cep__;
-    b.textContent = name; if (here) b.setAttribute('aria-current', 'page'); nav.append(b);
-    b.onclick = () => { if (here) return; if (cep.requestOpenExtension) cep.requestOpenExtension('com.captionpanel.' + id, ''); else if (!locked) location.href = page; }; // opens beside this one, so nothing here is lost
-  });
+  Object.entries(TOOLS).forEach(([id, name]) => { const b = document.createElement('button'); b.textContent = name; if (id === TOOL) b.setAttribute('aria-current', 'page'); else b.onclick = () => openTool(id); nav.append(b); });
   document.body.prepend(nav);
-  const on = nav.querySelector('[aria-current]'), show = () => { if (on) nav.scrollLeft = on.offsetLeft - 60; }; show(); addEventListener('resize', show); // in view in a narrow panel too
 }

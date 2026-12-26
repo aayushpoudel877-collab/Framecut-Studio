@@ -1,10 +1,10 @@
 # Caption Panel for Premiere Pro and After Effects
 
-Twelve panels that work in both apps on Windows:
+One panel with twelve tabs, for both apps on Windows:
 
-- **Reel Editor** turns a raw talking video and its transcript into a finished reel, in ten styles: big words behind the head, cards, counters, icons, your pictures, zooms, music, sound effects and a last card with your contact details.
-- **Auto Edit** turns your clips or photos into a finished reel from 18 templates: it finds the best moments, cuts them to your song, and adds transitions, speed ramps, grade, sounds and captions.
-- **Caption Panel** listens to your timeline and makes animated captions, word by word, in 44 styles. It understands Nepali, Hindi, English and about 95 other languages. You can paste your own script, change every colour or take the colours from your logo, add emoji, and put the words behind the person.
+- **Reel Editor** turns a raw talking video and its transcript into a finished reel, in 26 styles and 9 mixes, all in the colours of your logo if you add one: big words and moving 3D animations behind you that follow what you say, cards, counters, icons, your pictures, zooms, music, sound effects and a last card with your contact details. One button makes it and places it on your timeline, in separate layers.
+- **Auto Edit** turns your clips or photos into a finished reel from 30 templates: it finds the best moments, cuts them to your song, and adds transitions, speed ramps, grade, sounds and captions.
+- **Captions** listens to your timeline and makes animated captions, word by word, in 44 styles. It understands Nepali, Hindi, English and about 95 other languages. You can paste your own script, change every colour or take the colours from your logo, add emoji, and put the words behind the person.
 - **Transitions** adds 156 transitions, each with a matching sound: camera moves, light, liquid, paper, 3D, wipes and blends.
 - **Effects** adds 136 effects: hyperlapse, speed ramps, grids, flashes, shakes, light leaks, VHS, snow and frames, plus 21 movements that slide, pop, spin or float a single clip or logo. In After Effects it also has 22 animations that move your text letter by letter.
 - **Animated Graphics** adds 287 graphics you type your own words and numbers into: graphs that rise, fall or move up and down, counters, titles, paper cut letters, a highlighted page, maps, flags, posts, chats, arrows and pop-ups.
@@ -15,7 +15,7 @@ Twelve panels that work in both apps on Windows:
 - **Colour Grade** checks every frame of a clip, corrects each shot, and adds one of 14 looks.
 - **Toolbox** has the small jobs of editing as buttons: position and anchor, speed, freeze frame, J and L cuts, nesting, quick effects, a check for mistakes, and copies in other shapes.
 
-The buttons at the top of every panel open the other eleven.
+The tabs at the top switch between them inside the same window. Your work in a tab stays as it was, and a blue dot shows a tab that is still working.
 
 Everything runs on your computer. There is no account, no limit and no AI assistant: rules in the code choose the cuts, words, graphics and sounds. Two jobs use a small model on your PC. One finds the person in a picture, and you can switch **Behind the person** off. The other listens to speech, and you can use **Fit my script to the voice, no AI** instead. The internet is only needed for the install, for a speech model you did not download then, for the first use of the pet and product finder (44 MB), and when you press a search button in **Sounds and Photos**. A search sends the words you typed to Openverse and Wikimedia Commons. Your videos, sounds and transcripts stay on your PC.
 
@@ -33,7 +33,7 @@ Everything runs on your computer. There is no account, no limit and no AI assist
 ![Colour Grade](docs/grade.png)
 ![Toolbox](docs/tools.png)
 
-> **Status:** every panel was tested against stand-ins for both apps. What the panels do in After Effects was then repeated in the real After Effects 2025, by script, without its window. In the real Premiere Pro, only the Reel Editor of the version before this one has been used so far. Try it on a copy of a project first, and use Undo if something looks wrong.
+> **Status:** every tab was tested against stand-ins for both apps. Most of what the panel does in After Effects was also repeated in the real After Effects 2025, by script, with version 1.2.0. New in 1.3.0 and tested only on the stand-ins: the single window with tabs, placing an edit in separate layers, the logo colours in the Reel Editor, and the mixes. In the real Premiere Pro, only the Reel Editor of version 1.1.0 has been used so far. Try it on a copy of a project first, and use Undo if something looks wrong.
 
 ## Install
 
@@ -59,18 +59,20 @@ The installer:
 ### Open it in Premiere Pro
 
 1. Start Premiere Pro and open a project.
-2. Choose **Window > Extensions**, then the panel you want. Newer versions may call the menu **Extensions (Legacy)**.
+2. Choose **Window > Extensions > Caption Panel**. Newer versions may call the menu **Extensions (Legacy)**.
 3. Drag the panel's tab next to your other panels to dock it.
 
 ### Open it in After Effects
 
 1. Start After Effects and open a project.
 2. For Nepali or Hindi text, choose **Edit > Preferences > Type**, set the text engine to **South Asian and Middle Eastern**, and restart. Without this the letters come out broken.
-3. Choose **Window > Extensions**, then the panel you want.
+3. Choose **Window > Extensions > Caption Panel**.
 
 ## Find a look quickly
 
-Most panels have a row of buttons above their looks. The Reel Editor, Colour Grade and Toolbox don't need one.
+Point at a look and press the **+** in its corner. It goes on your timeline in one click, with the settings below it.
+
+Most tabs have a row of buttons above their looks. The Reel Editor, Colour Grade and Toolbox don't need one.
 
 - Press the star next to a look's name to keep it in **Favourites**.
 - **Recent** has the last 12 looks you used. It appears after the first one.
@@ -84,18 +86,34 @@ This is the **Reel Editor**. It is made for one person talking to the camera.
 1. Save your project first, so the panel knows where to keep its files.
 2. Press **Add raw video**, or **Use my timeline**. Several files are joined in the order you choose them.
 3. In **Transcript**, paste what is said, in the same order, or open a .txt, .srt or .vtt file. Put stars around a word to make it the big one: `this is *free*`.
-4. In **Style**, pick one of the ten styles. You can change its colours under the preview.
-5. In **Pictures and brand**, add pictures and videos to show, your logo and your contact details. **Use its colours for this style** gives the style the colours of your logo. You can leave all of this empty.
-6. Press **Make the edit** and watch the result in the panel.
-7. Press **Put on timeline**. You get a new sequence or composition where every shot, every word or graphic, the logo, the voice, the music and the sounds are clips of their own. Your existing timelines are not touched.
+4. In **Style**, pick a style or a mix. Press **Add your logo** under the preview to give all of them your logo's colours. You can also change each colour yourself.
+5. In **Pictures and brand**, add pictures and videos to show, and your contact details. You can leave all of this empty.
+6. Choose where it goes under **Put it on**: a new timeline, or your open timeline from the playhead on.
+7. Press **Make and place on timeline**. The panel makes the reel and puts it on the timeline by itself. **Put it on again** adds it once more.
+
+Every part is on its own layer, so you can move, hide or delete one without touching the others:
+
+| Layer | What is on it |
+|---|---|
+| Shots | Your video, cut, graded and zoomed, one clip for each shot |
+| Look | The soft shade of the style |
+| Transitions | Flashes, light leaks and other covers between shots |
+| Animations | The see-through animations, one clip for each |
+| Graphics | Icons, counters, lists, cards, pictures and buttons |
+| Words | One clip for each phrase, named after its words |
+| Logo | The corner logo and the last card |
+| Voice, Music, Sounds | Each on its own audio layer, with one clip for every sound effect |
+
+A layer that has nothing on it is left out. In Premiere Pro each layer is a track. In After Effects each one is a layer or a composition of its own; double-click it to see its clips. On an open timeline the reel goes above everything that is there, and nothing of yours is changed.
 
 The finished video is also saved as an MP4, in the `Reel Editor` folder next to your project.
 
-To check the edit before it is made, press **Plan the edit**. Every phrase is a row in **Plan**, where you can change its words, how they are shown and the graphic that comes with it. Click a time to see that phrase on your own video. Your choices stay when you pick another style.
+To check the edit before it is made, press **Plan the edit**. Every phrase is a row in **Plan**, where you can change its words, how they are shown, its graphic and its animation. Click a time to see that phrase on your own video. Your choices stay when you pick another style.
 
 This is what the panel does by itself:
 
 - It cuts silence and fillers such as "um", zooms in on some cuts, and keeps the face in place.
+- It adds an animation where your words call for one: coins for money, bars that climb or fall for growth and loss, a globe for travel, a clock for time, pages for study, and 22 more. They are see-through and move behind you or around you, never over your face. When you name nothing to show, a quiet one such as silk ribbons or golden dust fits any words.
 - It puts words on the chest, a big word behind the head, or a card over the full screen.
 - It counts numbers up, and draws a line when something rises or falls.
 - It builds a list when you name three or more things, and step cards for "first", "second" and "then".
@@ -104,6 +122,31 @@ This is what the panel does by itself:
 - It adds a button when you ask people to follow, comment, call or save.
 - It grades the colours, adds music that gets quieter under the voice, and gives cuts, big words and cards their own sound.
 - It ends with your name, contact lines and button, if you filled them in.
+
+### Use the colours of your logo
+
+Press **Add your logo** under the preview and choose a picture of it (PNG, JPG, WebP or SVG). The panel finds its main colours and uses them in the captions, big words, cards, icons, animations, flashes and light leaks of every style. The logo is also shown in the corner of some styles and on the last card.
+
+- Letters stay easy to read: a dark logo colour is made lighter where it is written over the video, and a bright one darker where white words sit on it.
+- Red still means a warning, white flashes stay white, and coins stay gold.
+- Switch off **Use its colours** to go back to the style's own colours and keep the logo.
+- A new logo replaces colours you picked by hand. After that you can change them again.
+
+### Mix several styles in one reel
+
+A mix changes the style from part to part, with other caption looks, cards, big words and animations. A part lasts five seconds or more and ends with a sentence, so a short video may show only two or three of the styles. The colours, the grade and the music stay the same, so it still looks like one video.
+
+| Mix | Styles in it |
+|---|---|
+| Creator mix | Orange tech, Founder gold, Viral white |
+| Luxury mix | Luxury serif, Magazine, Royal violet |
+| Tech mix | Neon cyber, Minimal glass, Purple glow |
+| Study mix | Study board, Navy and sky, Newsroom |
+| Hype mix | Red punch, Street poster, Viral white |
+| Story mix | Gold story, Podcast night, Mono cinema |
+| Fresh mix | Fresh green, Ocean calm, Navy and sky |
+| Travel mix | Crimson travel, Sunset fade, Orange and sky glow |
+| Best of all mix | Teal and gold, Street poster, Magazine, Neon cyber, Study board |
 
 | Style | What it looks like |
 |---|---|
@@ -117,6 +160,22 @@ This is what the panel does by itself:
 | Navy and sky | Navy and sky words with a white edge, made for education and office videos |
 | Orange and sky glow | Two colours with a glow, small app tiles, logo and topic always on screen |
 | Crimson travel | Tall crimson capitals, with pictures of the places you name behind the person |
+| Founder gold | Heavy capitals with a gold key word and light rays, for business and money |
+| Magazine | A thin serif word as large as the picture, small spaced capitals |
+| Neon cyber | Cyan and pink light, digital rings and code, for tech and gaming |
+| Minimal glass | Sentences in a frosted pill, lit word by word |
+| Red punch | Slanted capitals in white and red, for sport and hard truths |
+| Podcast night | Plain bold captions with a sound ring behind the head |
+| Study board | Clean labels with pages, icons and light bulbs, for lessons and exams |
+| Luxury serif | Champagne italic words with silk and gold dust |
+| Street poster | Condensed capitals on yellow tape, torn paper cuts |
+| Ocean calm | Rounded words with a blue key word, waves of light |
+| Newsroom | Red and white labels, a globe and alerts |
+| Sunset fade | Round words that fade from pink to orange |
+| Mono cinema | Black and white, small typed words and one tall title |
+| Fresh green | Lime and forest green labels, for saving, farming and health |
+| Viral white | The big outlined caption, one lit word at a time |
+| Royal violet | Serif titles with a violet shine and a ring of words round you |
 
 The finished video should be about as long as yours. Only silence and fillers are cut, and the message at the end says how many seconds that was. To cut nothing, set **Pauses** to **Keep the whole video**.
 
@@ -124,9 +183,11 @@ Good to know:
 
 - Paste the transcript whenever you can. Without it the panel listens, and Nepali is often heard wrong. If the message says no words were understood from one time to another, that part stays in the video, but it has no captions until you paste the transcript.
 - The transcript has to match what is said, in the same order. If the message says few words were matched, check that first.
+- **Animations** in the bottom row sets how many you get: **Often**, **A few** or **None**. They need **Behind the person** to be on, because they go behind you.
 - If one word comes a little early or late, move its clip on the timeline.
+- On an open timeline you hear your old voice track too if it lies under the reel. Mute it.
 - The movement and colour are part of each shot, so to change them, make the edit again.
-- On a laptop with built-in graphics, a 47-second video took 3 to 4 minutes to make. Without a transcript, listening took another 3 to 4.
+- On a laptop with built-in graphics, a 22-second reel with all its layers took about 4 and a half minutes, while a second reel was being made. Longer videos take longer. Without a transcript, listening to a 47-second video took another 3 to 4 minutes.
 
 ## Make a reel with Auto Edit
 
@@ -134,22 +195,22 @@ Good to know:
 2. Press **Add clips** and choose your videos and photos, or press **Use my timeline**.
 3. Press **Add song** and choose a song you are allowed to use. Cuts land on its beat, and its biggest lift lands on the big moment of the template. Without a song the panel cuts to a steady beat and adds only sound effects.
 4. Pick a template, and type a title if you want one.
-5. Press **Make my edit** and watch the result in the panel. **Try another cut** picks different moments.
-6. Press **Put on timeline**. You get a new sequence or composition where every shot, the text, the music, the sounds and the voice are separate. Your existing timelines are not touched.
+5. Choose a new timeline or your open one under **Put it on**, then press **Make and place on timeline**. The shots, look, transitions, text, music, sounds and voice are separate layers.
+6. Watch the result in the panel. **Try another cut** picks different moments and places the new edit too.
 
 The finished video is also saved as an MP4, in the `Auto-edit` folder next to your project.
 
 | Type | Templates |
 |---|---|
-| Montage | Velocity, Smooth slow-mo, Beat sync, Attitude, Glow up, Soft cinematic, Mini vlog, Travel, Glitch hype, Memory rewind, Wedding film |
-| Photos (3 or more) | Photo dump, Photo in a photo, Year recap |
-| Talking | Bold business, High energy, Clean talk, Documentary talk |
+| Montage | Velocity, Smooth slow-mo, Beat sync, Attitude, Glow up, Soft cinematic, Mini vlog, Travel, Glitch hype, Memory rewind, Wedding film, Gym power, Luxury reveal, Product drop, Food close-up, Night drive, Party lights |
+| Photos (3 or more) | Photo dump, Photo in a photo, Year recap, Paper collage, Love story |
+| Talking | Bold business, High energy, Clean talk, Documentary talk, Interview, Coach, Tech review, Story time |
 
 Talking templates cut silence and fillers such as "um", zoom in on some cuts, and add captions. Set the language first, and check the captions before you post. To correct a word, delete the Captions clip and make new ones with the Caption Panel.
 
 Slow motion looks best with footage filmed at 60 frames a second or more. The movement and colour are part of each shot, so to change them, make the edit again.
 
-To use your own words, open **Use my own script** and paste it before you press **Make my edit**. The captions then use your exact spelling, and the pauses are still cut. Choose **Whole talk** under Length to use all of the talk, and set **Pauses** to **Keep the whole video** to cut nothing. **Captions** can go behind the person here too.
+To use your own words, open **Use my own script** and paste it before you press **Make and place on timeline**. The captions then use your exact spelling, and the pauses are still cut. Choose **Whole talk** under Length to use all of the talk, and set **Pauses** to **Keep the whole video** to cut nothing. **Captions** can go behind the person here too.
 
 ## Make captions
 
@@ -439,7 +500,7 @@ When a message is red, press **Copy details** beside it and paste the text where
 | After Effects uses the wrong font | Restart After Effects after installing. |
 | The captions have dark or white edges in Premiere Pro | Right-click the clip in the Project panel, choose **Modify > Interpret Footage**, and set the alpha to straight. |
 
-To update, download the ZIP again and run Install.bat. To remove the panels, delete the folder `%APPDATA%\Adobe\CEP\extensions\com.captionpanel`.
+To update, download the ZIP again, close both apps and run Install.bat. If you had the old separate panels docked, close them and open **Caption Panel** once. To remove the panels, delete the folder `%APPDATA%\Adobe\CEP\extensions\com.captionpanel`.
 
 ## Good to know
 
@@ -461,9 +522,9 @@ node test/check.js                                    # logic, data and host scr
 node test/shapes-check.js                             # every shape look and cutout, built in a stand-in for After Effects
 node test/tools-check.js                              # the Toolbox, in stand-ins for both apps
 npx electron test/transitions-check.js                # every transition, drawn
-npx electron test/reel-check.js                       # every kind of moment in the ten Reel Editor styles
-npx electron test/shell.js PPRO video.mp4 out         # Caption Panel outside Adobe (or AEFT)
-npx electron test/shell.js PPRO video.mp4 out fx.html # or another page: reel, auto, effects, graphics, carousel, cutout, shapes, grade, library, tools
+npx electron test/reel-check.js                       # every kind of moment and animation in all Reel Editor styles and mixes; PART=0/3, 1/3 and 2/3 share it out
+npx electron test/shell.js PPRO video.mp4 out         # the Captions tab outside Adobe (or AEFT)
+npx electron test/shell.js PPRO video.mp4 out fx.html # or another page: panel (all tabs), reel, auto, effects, graphics, carousel, cutout, shapes, grade, library, tools
 ```
 
 For several clips, write them as `"a.mp4|b.mp4"`. Set `CALLS=folder` to record what a panel asks the app to do.

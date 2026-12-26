@@ -38,9 +38,10 @@
   <label class="talk">Accuracy <select id="model"><option value="large-v3-turbo">Best, for Nepali (1.6 GB)</option><option value="medium">Good (1.5 GB)</option><option value="small">Fast, English only (0.5 GB)</option><option value="none">Fit my script to the voice, no AI</option></select></label>
   <label class="talk">Pauses <select id="pauses"><option value="cut">Cut them out</option><option value="keep">Keep the whole video</option></select></label>
   <label class="talk">Captions <select id="depth"><option value="">In front</option><option value="key">Key word behind the person</option><option value="all">All words behind the person</option></select></label>
+  <label>Put it on <select id="where"><option value="new">A new timeline</option><option value="here">My open timeline, at the playhead</option></select></label>
   <button id="again" hidden>Try another cut</button>
-  <button id="make" class="main">Make my edit</button>
-  <button id="add" class="main" hidden>Put on timeline</button>
+  <button id="make" class="main">Make and place on timeline</button>
+  <button id="add" hidden>Put it on again</button>
 </footer>
 <script src="captions.js"></script>
 <script src="script.js"></script>

@@ -75,6 +75,20 @@
     });
   }
 
+  // A logo colour in the place of a style's own colour. It stays about as light as that one was, so what is written on it or in it can still be read.
+  function fit(old, logo) { const L = lab(rgb(old))[0]; return light(logo, Math.max(L - 0.18, L < 0.66 ? 0 : 0.62), L < 0.66 ? Math.max(L, 0.62) : Math.min(1, Math.max(0.9, L + 0.14))); }
+  const grey = h => strong(lab(rgb(h))) < GREY;
+  function wear(look, p) { // a style in the logo's colours
+    const third = p.colours.find(h => !grey(h) && [p.main, p.second].every(q => far(lab(rgb(h)), lab(rgb(q))) > 0.12)) || p.second, L = lab(rgb(look.card))[0], own = {};
+    own.a = fit(look.a, p.main); if (look.turn !== 'mood') own.b = fit(look.b, p.second); // in a mood style the second colour is the red of a warning
+    if (look.c) own.c = fit(look.c, third); if (!grey(look.ink)) own.ink = fit(look.ink, p.main); if (L < 0.5) own.card = light(p.main, L, L + 0.03);
+    const lit = light(p.main, 0.7), plain = f => /^#f{6}$/i.test(f) || (f === 'ink' && grey(look.ink)); // a big word that is white in the style takes the logo's colour too
+    const mud = !p.mono && !mixes(p, lab(rgb(p.main)), lab(rgb(p.second))), both = l => mud && [/^a/, /^b/].every(x => l.fill.some(f => x.test(f))); // red into blue goes grey halfway, so such a word gets one colour
+    ['chest', 'behind', 'roll', 'full'].forEach(k => { const v = look[k]; if (!v) return; const line = l => both(l) ? Object.assign({}, l, { fill: l.fill.map(() => l.fill.find(f => /^a/.test(f))) }) : k !== 'full' && l.of === 'key' && !l.box && l.fill.every(plain) ? Object.assign({}, l, { fill: [lit, lit] }) : l; own[k] = k === 'chest' ? v.map(w => w.map(line)) : v.lines ? Object.assign({}, v, { lines: v.lines.map(line) }) : v.map(line); });
+    return own;
+  }
+  const dye = (e, p) => { const own = {}; [['a', p.main], ['b', p.second]].forEach(([k, h]) => { if (/^#[0-9a-f]{6}$/i.test(e[k] || '') && !grey(e[k])) own[k] = fit(e[k], h); }); return own; }; // a flash or a light leak; white ones stay white
+
   function load(file) { // browser only
     return new Promise((ok, no) => {
       const i = new Image(); i.onerror = () => no(new Error('This logo could not be read: ' + file));
@@ -83,7 +97,7 @@
     });
   }
 
-  const api = { read, paints, roles, load, contrast, light };
+  const api = { read, paints, roles, load, contrast, light, wear, dye };
   root.Logo = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof window === 'undefined' ? {} : window);
