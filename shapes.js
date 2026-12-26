@@ -33,8 +33,8 @@ function tile(i, g, W, H, sec) {
 let tiles = [];
 
 // ---------- the look and its settings ----------
-function choose(i) {
-  now = i; const l = L[i]; set = Object.assign({}, l.set); colours = Object.assign({}, l.colours); touched = false;
+function choose(i, saved = {}) {
+  now = i; const l = L[i]; set = Object.assign({}, l.set, saved.set); colours = Object.assign({}, l.colours, saved.colours); touched = false;
   tiles.forEach((b, k) => b.setAttribute('aria-pressed', k === i));
   $('round').value = l.round; if (!isAE) $('how').value = l.still || l.kind === 'Lens' || l.name === 'Draw on' ? 'None' : l.kind === 'Border' ? 'Fade' : 'Pop'; // hiding something must not start late
   $('picture').hidden = l.kind !== 'Picture'; const text = $('shape').querySelector('[value=text]'); text.hidden = isAE || !!l.noText; if (text.hidden && $('shape').value === 'text') $('shape').value = 'rect';
@@ -125,7 +125,7 @@ async function addAE(look) {
   return { start, note: gone ? ` This version of After Effects does not have: ${gone}.` : ' Move, resize or animate your shape and the look follows. Its sliders are in Effect Controls.' };
 }
 async function addClip(look) {
-  const info = await readTimeline(), { W, H } = info, first = await playhead(info), n = Math.min(Math.round(+$('length').value * info.fps), Math.round(info.length * info.fps) - first), u = Math.min(W, H) / 1080, o = state(W, H, 0), file = path.join(outFolder(info, 'Graphics'), stampName(look.name) + '.mov');
+  const info = await readTimeline(), { W, H } = info, first = change ? Math.round(await startAt() * info.fps) : await playhead(info), n = Math.min(Math.round(+$('length').value * info.fps), Math.round(info.length * info.fps) - first), u = Math.min(W, H) / 1080, o = state(W, H, 0), file = path.join(outFolder(info, 'Graphics'), stampName(look.name) + '.mov');
   if (n < 2) throw new Error('The playhead is at the end. Move it back a little, then try again.');
   const below = await pictureUnder(info, first, first + n), feed = look.kind === 'Picture' ? await mediaFrames(media.path, info.rate, Math.max(o.box.w * W, o.box.h * H) * 2) : null; o.len = n / info.fps; o.u = u; o.box = Object.assign({}, o.box);
   try {
@@ -133,7 +133,7 @@ async function addClip(look) {
     await writeClip(info, file, 0, n, $('person').checked ? await tuck(info, first, n, paint) : paint, 'Drawing the look');
   } finally { below.close(); if (feed) feed.close(); }
   await files([[file, first / info.fps, n / info.fps, 'video']]);
-  return { start: first / info.fps, note: ' It is made from the picture under it, so add it again if you change that clip.' };
+  return { start: first / info.fps, note: ' It is made from the picture under it. If you change that clip later, open this one with Change clip and press Update clip.' };
 }
 $('add').onclick = () => busy(async () => {
   const look = L[now]; say('Reading the timeline', null); personNote = '';
@@ -141,11 +141,15 @@ $('add').onclick = () => busy(async () => {
   if (!isAE && !E) throw new Error('This needs a graphics card with WebGL 2.');
   exporting = true;
   try {
-    const r = await (isAE ? addAE(look) : addClip(look)), s = soundOf($('sound').value); if (s) await files([[path.join(HERE, 'sounds', s.file), r.start, s.length, 'audio']]);
-    say(`${look.name} added.${r.note}${personNote}`);
+    const r = await (isAE ? addAE(look) : addClip(look)), s = soundOf($('sound').value); if (s && !change) await files([[path.join(HERE, 'sounds', s.file), r.start, s.length, 'audio']]);
+    say(added(look.name) + r.note + personNote);
   } finally { exporting = false; }
 });
 $('off').onclick = () => busy(async () => { await host('cpLookOff()'); await see().catch(() => {}); labels(); say('The look is off. Your shape is as you drew it.'); });
+
+if (!isAE) changeable(() => ({ name: L[now].name, set, colours, box, touched, media: media.path, controls: readControls() }), async s => { // in After Effects the look stays on the shape and can be changed there
+  $('shape').querySelector('[value=text]').hidden = false; choose(named(L, s.name), s); setControls(s.controls); box = Object.assign({}, s.box); touched = s.touched; labels(); media = await mediaAgain(s.media); return goneNote(media);
+});
 
 Shapes.ARRIVE.forEach(n => $('how').add(new Option(n === 'None' ? 'At once' : n, n)));
 Object.entries(Styles.FONTS).forEach(([id, f]) => $('font').add(new Option(f.name, id)));

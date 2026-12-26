@@ -43,8 +43,8 @@ let tiles = [];
 const redraw = which => tiles.forEach((b, i) => { if (!which || which(L[i])) tile(i, b.querySelector('canvas').getContext('2d'), 160, 100, null); });
 
 // ---------- the look and its settings ----------
-function choose(i) {
-  const was = L[now], l = L[now = i]; set = Object.assign({}, l.set); colours = Object.assign({}, l.colours); words = l.words || '';
+function choose(i, saved = {}) {
+  const was = L[now], l = L[now = i]; set = Object.assign({}, l.set, saved.set); colours = Object.assign({}, l.colours, saved.colours); words = saved.words || l.words || '';
   tiles.forEach((b, k) => b.setAttribute('aria-pressed', k === i));
   knobs($('fields'), set, colours, Cutout.SLIDERS, Cutout.COLOURS);
   if (l.words) { const a = document.createElement('label'), f = document.createElement('textarea'); f.rows = 2; f.value = words; f.oninput = () => { words = f.value; }; a.append('Words', f); $('fields').prepend(a); }
@@ -91,30 +91,53 @@ $('own').onclick = () => busy(async () => {
 const chooseMedia = async () => { media = await pickMedia() || media; redraw(l => l.media); };
 $('picture').onclick = () => busy(chooseMedia);
 
-$('add').onclick = () => busy(async () => {
-  const look = L[now]; if (!E) throw new Error('This panel needs a graphics card with WebGL 2.'); say('Reading the timeline', null);
-  if (look.media && !media.path) { await chooseMedia(); if (!media.path) throw new Error('Choose a picture or video for the background first.'); }
-  const info = await readTimeline(), { W, H, fps } = info, end = Math.round(info.length * fps), at = await playhead(info), part = look.next ? 'clip' : $('range').value;
-  let f0 = 0, f1 = end, under = null; const len = Math.max(2, Math.round(+$('length').value * fps));
-  if (part === 'clip') { const u = await clipsUnder(info, at, at + 1, true), c = u.parts[0].c; f0 = Math.max(0, Math.round(c.start * fps)); f1 = Math.min(end, Math.round(c.end * fps)); if (look.next) { under = u.parts.map(p => p.c.file); f0 = Math.max(f0, f1 - len); } }
-  if (part === 'head') { f0 = at; f1 = Math.min(end, at + len); }
+// Draws the look over frames f0 to f1. Returns the clip and the footage it was made from.
+async function make(info, look, f0, f1) {
+  const { W, H, fps } = info, end = Math.round(info.length * fps), n = f1 - f0;
   if (look.next && f1 >= end) throw new Error('There is no clip after this one. Put the playhead on the clip before a cut.');
-  if (f1 - f0 < 2) throw new Error('This part is too short. Move the playhead back a little, then try again.');
-  const n = f1 - f0, a = look.next ? f1 : f0, z = look.next ? Math.min(end, f1 + 1) : f1, person = await personUnder(info, a, z, how()), file = path.join(outFolder(info, 'Cutouts'), stampName(look.name) + '.mov'); let below = null, feed = null;
+  if (n < 2) throw new Error('This part is too short. Move the playhead back a little, then try again.');
+  const a = look.next ? f1 : f0, z = look.next ? Math.min(end, f1 + 1) : f1, person = await personUnder(info, a, z, how()), file = path.join(outFolder(info, 'Cutouts'), stampName(look.name) + '.mov'); let below = null, feed = null;
   exporting = true;
   try {
     if (person.top === null) throw nobody(); const seat = seats(person, z - a, fps); below = await pictureUnder(info, a, z);
     if (look.media) feed = await mediaFrames(media.path, info.rate, Math.max(W, H) * 1.5);
     const o = { W, H, u: Math.min(W, H) / 1080, len: n / fps, set, colours, words, edge: +$('edge').value, fade: $('fade').checked, face };
+    const files = [...new Set(below.clips.map(c => c.file))]; if (snapped) snapped.files = files;
     await writeClip(info, file, 0, n, async (g, f) => {
       const t = f / fps, s = look.next ? 0 : look.hold ? Math.min(n - 1, Math.round(look.hold(t) * fps)) : f, pic = await below.at(s), m = feed && await feed.at(f);
       const r = Cutout.draw(E, look, Object.assign({}, o, { t, who: Object.assign(seat(s), { top: person.top }), media: m, mediaKey: f }), { slot: 'out', key: file + s, pic, mask: person.cut(s) });
       g.clearRect(0, 0, W, H); E.paint(g, r);
     }, 'Drawing the cutout');
+    return { file, files };
   } finally { exporting = false; Cutout.done('out'); person.close(); if (below) below.close(); if (feed) feed.close(); }
-  const left = +await host(`cpAbove(${sendJson('cutout', { path: file, start: f0 / fps, end: f1 / fps, files: under || [...new Set(below.clips.map(c => c.file))], hide: look.hide ? 1 : 0 })})`), s = soundOf($('sound').value);
+}
+const tell = (look, left) => say(added(look.name, ' above your clip') + (look.hide ? left ? ` ${left === 1 ? 'One clip goes' : left + ' clips go'} on outside this part and could not be switched off. Cut there and switch off the piece under the cutout.` : ' The clip under it is switched off. Put any background below.' : ' Keep the clip under it where it is: you see it through the cutout.'));
+$('add').onclick = () => busy(async () => {
+  const look = L[now]; if (!E) throw new Error('This panel needs a graphics card with WebGL 2.'); say('Reading the timeline', null);
+  if (look.media && !media.path) { await chooseMedia(); if (!media.path) throw new Error('Choose a picture or video for the background first.'); }
+  const info = await readTimeline(), { fps } = info, end = Math.round(info.length * fps), part = look.next ? 'clip' : $('range').value, len = Math.max(2, Math.round(+$('length').value * fps));
+  if (change) return redo(info, look, part === 'head' || look.next ? len : 0);
+  const at = await playhead(info); let f0 = 0, f1 = end, under = null;
+  if (part === 'clip') { const u = await clipsUnder(info, at, at + 1, true), c = u.parts[0].c; f0 = Math.max(0, Math.round(c.start * fps)); f1 = Math.min(end, Math.round(c.end * fps)); if (look.next) { under = u.parts.map(p => p.c.file); f0 = Math.max(f0, f1 - len); } }
+  if (part === 'head') { f0 = at; f1 = Math.min(end, at + len); }
+  const { file, files: found } = await make(info, look, f0, f1), left = +await host(`cpAbove(${sendJson('cutout', { path: file, start: f0 / fps, end: f1 / fps, files: under || found, hide: look.hide ? 1 : 0 })})`), s = soundOf($('sound').value);
   if (s) await files([[path.join(HERE, 'sounds', s.file), f0 / fps, s.length, 'audio']]);
-  say(`${look.name} added above your clip.` + (look.hide ? left ? ` ${left === 1 ? 'One clip goes' : left + ' clips go'} on outside this part and could not be switched off. Cut there and switch off the piece under the cutout.` : ' The clip under it is switched off. Put any background below.' : ' Keep the clip under it where it is: you see it through the cutout.'));
+  tell(look, left);
+});
+// A new look in the place of the one that was opened. len: its new length in frames, or 0 to keep it
+let opened = null;
+async function redo(info, look, len) {
+  const { fps } = info, old = L[named(L, opened.name)], was = Math.round(change.length * fps);
+  if (!!old.next !== !!look.next) throw new Error(`${look.name} goes ${look.next ? 'before a cut' : 'over a clip'}, so it cannot take the place of ${old.name}. Pick another look, or press Stop changing.`);
+  let f0 = Math.round(await startAt() * fps), f1 = f0 + was, shown = old, left = 0;
+  const hide = on => host(`cpHide(${sendJson('hide', { files: opened.files, start: f0 / fps, end: f1 / fps, hide: on })})`);
+  if (old.hide) await hide(0); // the footage under it was switched off
+  const a = look.next ? f1 - len : f0, z = look.next || !len ? f1 : Math.min(Math.round(info.length * fps), f0 + len);
+  try { const { file } = await make(info, look, a, z); await swap(file, (z - a) / fps, (a - f0) / fps); opened = snapped; shown = look; f1 = z; } finally { if (shown.hide) left = +await hide(1); }
+  tell(look, left);
+}
+changeable(() => ({ name: L[now].name, set, colours, words, media: media.path, controls: readControls() }), async s => {
+  opened = s; $('who').value = s.controls.who; choose(named(L, s.name), s); setControls(s.controls); media = await mediaAgain(s.media); redraw(l => l.media); return goneNote(media);
 });
 
 soundMenu();

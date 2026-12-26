@@ -12,11 +12,11 @@ function show(g, W, H, item, t, opts) {
   Graphics.draw(over.getContext('2d'), W, H, item, t, opts);
   g.drawImage(over, 0, 0);
 }
-function choose(i) {
-  now = i; const e = L[i]; o = Graphics.start(e);
+function choose(i, saved) {
+  now = i; const e = L[i]; o = Object.assign(Graphics.start(e), saved);
   tiles.forEach((b, k) => b.setAttribute('aria-pressed', k === i));
   $('length').value = o.len; $('size').value = o.size; $('x').value = o.x; $('y').value = o.y; $('font').value = o.font; $('card').checked = o.card;
-  $('a').hidden = !e.a; $('b').hidden = !e.b; document.querySelector('.colour').hidden = !e.a && !e.b; if (e.a) $('a').value = e.a; if (e.b) $('b').value = e.b;
+  $('a').hidden = !e.a; $('b').hidden = !e.b; document.querySelector('.colour').hidden = !e.a && !e.b; if (e.a) $('a').value = o.a; if (e.b) $('b').value = o.b;
   $('for-card').hidden = e.card === null; $('for-font').hidden = !Object.keys(e.v).length;
   $('sound').value = e.sound ? e.sound + '.wav' : ''; $('where').textContent = e.name;
   $('fields').textContent = '';
@@ -43,13 +43,23 @@ function frame(ms) {
 }
 $('add').onclick = () => busy(async () => {
   say('Reading the timeline', null);
-  const e = L[now], opts = JSON.parse(JSON.stringify(o)), info = await readTimeline(), [head] = (await host('cpAt()')).split('\t').map(Number), first = Math.round(head * info.fps), n = Math.round(opts.len * info.fps), draw = (g, f) => Graphics.draw(g, info.W, info.H, e, f / info.fps, opts);
+  const e = L[now], opts = JSON.parse(JSON.stringify(o)), info = await readTimeline(), first = Math.round(await startAt() * info.fps), n = Math.round(opts.len * info.fps), draw = (g, f) => Graphics.draw(g, info.W, info.H, e, f / info.fps, opts);
   personNote = ''; const paint = $('person').checked ? await tuck(info, first, n, draw, opts.y === Graphics.start(e).y) : draw; // a height chosen by hand is kept
   const file = path.join(outFolder(info, 'Graphics'), stampName(e.name) + '.mov');
   await writeClip(info, file, 0, n, paint, 'Drawing the graphic');
   const add = [[file, first / info.fps, n / info.fps, 'video']], s = soundOf($('sound').value);
   if (s) add.push([path.join(HERE, 'sounds', s.file), first / info.fps, s.length, 'audio']);
-  await files(add); say(`${e.name} added on the top track.` + personNote);
+  await files(add); say(added(e.name, ' on the top track') + personNote);
+});
+changeable(() => ({ name: L[now].name, o, person: $('person').checked }), s => { choose(named(L, s.name), s.o); $('person').checked = s.person; });
+
+// Templates made by others keep their own controls, so they are edited in the app
+const isAE = JSON.parse(window.__adobe_cep__.getHostEnvironment()).appName === 'AEFT';
+$('template').textContent = isAE ? 'Choose an .aep file' : 'Choose a .mogrt file';
+$('template').onclick = () => busy(async () => {
+  const [file] = await ask('Choose a template', isAE ? 'After Effects projects:*.aep;*.aet' : 'Motion Graphics templates:*.mogrt', false); if (!file) return;
+  say('Adding the template', null); const name = decodeURIComponent(await host(`cpTemplate(${JSON.stringify(file)})`));
+  say(`"${name}" added at the playhead. ` + (isAE ? 'Double-click its layer to open it and change its words and pictures.' : 'Select it on the timeline, then change its words and colours in Properties, or in Essential Graphics > Edit in older versions.'));
 });
 
 Render.loadFonts().then(() => { // tiles need the fonts

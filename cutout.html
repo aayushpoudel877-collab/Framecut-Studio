@@ -25,12 +25,12 @@
 </main>
 <footer id="options">
   <label>Cut out <select id="who"><option value="person">Person</option><option value="subject">Pet or product</option></select></label>
-  <label id="for-range">Part <select id="range"><option value="clip">This clip</option><option value="head">From the playhead</option><option value="all">Whole video</option></select></label>
+  <label id="for-range" class="if-new">Part <select id="range"><option value="clip">This clip</option><option value="head">From the playhead</option><option value="all">Whole video</option></select></label>
   <label id="for-length">Length <input type="range" id="length" min="0.5" max="30" step="0.1" value="4"><output id="seconds"></output></label>
   <label id="for-edge">Edge <input type="range" id="edge" min="-20" max="20" value="0"><output id="edging"></output></label>
   <label id="for-fade"><input type="checkbox" id="fade"> Fade in and out</label>
   <button id="picture">Choose background</button>
-  <label>Sound <select id="sound"></select></label>
+  <label class="if-new">Sound <select id="sound"></select></label>
   <button id="add" class="main">Cut out</button>
 </footer>
 <script src="common.js"></script>

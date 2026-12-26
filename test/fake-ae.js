@@ -1,6 +1,6 @@
 // A strict stand-in for After Effects layers. It knows only real names and setting numbers, refuses what After Effects refuses
 // and works out expressions, so a look built by host.jsx can be checked, and drawn, without After Effects.
-const { load } = require('./fake-host.js');
+const { load, long } = require('./fake-host.js');
 const PropertyType = { PROPERTY: 1, INDEXED_GROUP: 2, NAMED_GROUP: 3 }, MODES = ['NORMAL', 'ADD', 'SUBTRACT', 'SCREEN', 'MULTIPLY', 'OVERLAY', 'LIGHTEN', 'DARKEN', 'SOFT_LIGHT'];
 const LIST = {}, path = (v = [], i, o, closed = true) => ({ vertices: v, inTangents: i || v.map(() => [0, 0]), outTangents: o || v.map(() => [0, 0]), closed });
 const MOVES = [['Anchor', 'anchorPoint', [0, 0]], ['Position', 'position', [0, 0]], ['Scale', 'scale', [100, 100]], ['Skew', 'skew', 0], ['Skew Axis', 'skewAxis', 0], ['Rotation', 'rotation', 0], ['Group Opacity', 'opacity', 100]];
@@ -20,7 +20,7 @@ const PARTS = Object.fromEntries([
 const DASHES = ['ADBE Vector Stroke Dash 1', 'ADBE Vector Stroke Gap 1', 'ADBE Vector Stroke Offset'];
 // Effects: one letter per setting. s number, p point, c colour, l layer, "." something else
 const FX = { 'ADBE Gaussian Blur 2': 'sss', 'ADBE Geometry2': 'ppssssssssss', 'ADBE Tint': 'ccs', 'ADBE Tritone': 'cccs', 'ADBE Mosaic': 'sss', 'ADBE Invert': 'ss', 'ADBE Exposure2': '..sss................s', 'ADBE Brightness & Contrast 2': 'sss', 'ADBE Color Balance (HLS)': 'sss', 'ADBE Posterize': 's', 'ADBE Find Edges': 'ss', 'ADBE Noise2': 'sss', 'ADBE Solid Composite': 'scss', 'ADBE Ramp': 'pcpcsss', 'ADBE 4ColorGradient': 'pcpcpcpcss..ss', 'ADBE Displacement Map': 'lsssssss', 'ADBE Turbulent Displace': 'ssspss...s.sss', 'ADBE Wave Warp': 'ssssssss', 'ADBE Roughen Edges': 'sssssspssc...s', 'ADBE Venetian Blinds': 'ssss', 'ADBE Tile': 'psssssss', 'ADBE Shift Channels': 'ssss', 'CC Light Sweep': 'psssssscs', 'ADBE Slider Control': 's', 'ADBE Color Control': 'c', 'ADBE Checkbox Control': 's' };
-const REFUSED = []; // expressions with an error, which host.jsx takes off again
+const USED = new Set(), REFUSED = []; // expressions with an error, which host.jsx takes off again
 const FIRST = { s: 0, p: [0, 0], c: [1, 0, 0, 1], l: null };
 const copy = v => v && typeof v === 'object' && !(v instanceof Layer) ? JSON.parse(JSON.stringify(v)) : v;
 
@@ -61,7 +61,7 @@ class Ref {
     n.value = copy(v);
   }
   get canSetExpression() { return !this.n.kids; } get expression() { return this.n.expr || ''; } get expressionError() { return this.n.wrong || ''; }
-  set expression(s) { const n = this.n; if (n.kids) throw new Error('No expressions on ' + n.match); n.expr = s; n.wrong = ''; if (s) try { work(n, n.layer.comp.time); work(n, 0); } catch (e) { n.wrong = e.message; REFUSED.push(e.message + ' in ' + s); } }
+  set expression(s) { const n = this.n; if (n.kids) throw new Error('No expressions on ' + n.match); n.expr = s; n.wrong = ''; if (s) USED.add(s); if (s) try { work(n, n.layer.comp.time); work(n, 0); } catch (e) { n.wrong = e.message; REFUSED.push(e.message + ' in ' + s); } }
   get numKeys() { return this.n.keys || 0; } removeKey() { this.n.keys--; }
 }
 const vec = (a, b) => Math.hypot(a[0] - (b ? b[0] : 0), a[1] - (b ? b[1] : 0));
@@ -87,6 +87,7 @@ function layerOf(l, t) {
 class Layer {
   constructor(c, o) {
     Object.assign(this, { comp: c, name: 'Layer', comment: '', enabled: true, hasVideo: true, audioEnabled: false, locked: false, shy: false, selected: false, adjustmentLayer: false, threeDLayer: false, blendingMode: 'NORMAL', inPoint: 0, outPoint: c.duration, startTime: 0, stretch: 100, width: c.width, height: c.height, source: null, hasAudio: false, groups: [] }, o);
+    this.placed = true;
     const add = (m, first) => { const n = new Node(this, null, m, m, first); this.groups.push(n); return n; };
     add('ADBE Transform Group', [['ADBE Anchor Point', '', [0, 0, 0]], ['ADBE Position', '', [c.width / 2, c.height / 2, 0]], ['ADBE Position_0', '', 0], ['ADBE Position_1', '', 0], ['ADBE Scale', '', [100, 100, 100]], ['ADBE Rotate Z', '', 0], ['ADBE Opacity', '', 100]]);
     if (this.source) this.tr('ADBE Anchor Point').value = [this.width / 2, this.height / 2, 0];
@@ -94,6 +95,7 @@ class Layer {
     if (o.shape) add('ADBE Root Vectors Group', LIST);
     if (o.words) { add('ADBE Text Properties', [['ADBE Text Document', 'sourceText', 0]]).kids[0].value = { text: o.words, fontSize: 120, fillColor: [1, 1, 1], strokeColor: [0, 0, 0], strokeWidth: 0, applyFill: true, applyStroke: false }; }
   }
+  get startTime() { return this._start; } set startTime(v) { if (this.placed) { this.inPoint += v - this._start; this.outPoint += v - this._start; } this._start = v; } // moving a layer moves both its ends
   group(m) { return this.groups.find(g => g.match === m); } tr(m) { return this.group('ADBE Transform Group').kids.find(k => k.match === m); }
   get index() { return this.comp.list.indexOf(this) + 1; } get containingComp() { return this.comp; }
   property(m) { this.alive(); const g = this.group(m); return g ? new Ref(g) : null; }
@@ -151,12 +153,12 @@ class CompItem extends Item {
   get numLayers() { return this.list.length; } layer(i) { if (!this.list[i - 1]) throw new Error('No layer ' + i); return this.list[i - 1]; } get selectedLayers() { return this.list.filter(l => l.selected); }
   get layers() { const add = o => { const l = new Layer(this, o); this.list.unshift(l); return l; }; return { addShape: () => add({ shape: true, name: 'Shape Layer 1' }), addText: words => add({ words, name: words }), addSolid: (colour, name, w, h) => add({ colour, name, width: w, height: h, source: { solid: true } }), add: i => add({ source: i, name: i.name, width: i.width, height: i.height, hasAudio: !!i.hasAudio, outPoint: Math.min(this.duration, i.duration || this.duration) }) }; }
 }
-class FootageItem extends Item {} class FolderItem extends Item {}
+class FootageItem extends Item { replace(f) { this.file = f; this.duration = long(f.fsName); } } class FolderItem extends Item {}
 // version 22 has no setTrackMatte
 function open({ version = 24, w = 1080, h = 1920, seconds = 10, name = 'Reel' } = {}) {
   const project = { list: [], get numItems() { return this.list.length; }, item(i) { return this.list[i - 1]; } }, put = i => { i.project = project; project.list.push(i); return i; };
   project.items = { addComp: (n, W, H, a, d, f) => put(new CompItem(project, n, W, H, d, f)), addFolder: n => put(Object.assign(new FolderItem(), { name: n })) };
-  project.importFile = o => put(Object.assign(new FootageItem(), { name: String(o.fsName).split(/[\\/]/).pop(), file: o, mainSource: {}, width: 1600, height: 900, duration: 0 }));
+  project.importFile = o => put(Object.assign(new FootageItem(), { name: String(o.fsName).split(/[\\/]/).pop(), file: o, mainSource: {}, width: 1600, height: 900, duration: long(o.fsName) }));
   if (version >= 23) Layer.prototype.setTrackMatte = function (m, type) { this.alive(true); this.matte = m; this.matteType = type; }; else delete Layer.prototype.setTrackMatte;
   Object.defineProperty(Layer.prototype, 'trackMatteType', { configurable: true, get() { return this.matteType; }, set(v) { this.matteType = v; this.matte = this.comp.list[this.index - 2]; } });
   const comp = project.activeItem = project.items.addComp(name, w, h, 1, seconds, 30), app = { project, beginUndoGroup() {}, endUndoGroup() {} };
@@ -166,4 +168,4 @@ function open({ version = 24, w = 1080, h = 1920, seconds = 10, name = 'Reel' } 
 function clip(comp, { file, start, end, from = 0, w, h }) { comp.list.push(new Layer(comp, { name: String(file).split(/[\\/]/).pop(), hasAudio: true, audioEnabled: true, startTime: start - from, inPoint: start, outPoint: end, width: w, height: h, source: Object.assign(new FootageItem(), { file: { fsName: String(file).split('/').join('\\') }, mainSource: { isStill: false }, width: w, height: h }) })); return comp.list[comp.list.length - 1]; }
 // Puts a mask on a layer, as drawn by hand
 function mask(l, v) { const g = l.group('ADBE Mask Parade'), n = new Node(l, g, 'ADBE Mask Atom', 'Mask ' + (g.kids.length + 1), [['ADBE Mask Shape', 'maskPath', path(v)]]); n.mode = 'ADD'; g.kids.push(n); }
-module.exports = { open, clip, mask, path, FX, Layer, REFUSED };
+module.exports = { open, clip, mask, path, FX, Layer, REFUSED, USED };

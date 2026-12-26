@@ -140,7 +140,7 @@
     const parts = [], fill = /^(um+|uh+|erm+|hmm+|aa+|अँ+|उम्+)[,.…]*$/i;
     words.filter(w => !fill.test(w.t.trim())).forEach(w => {
       const p = parts[parts.length - 1], q = p && p.words[p.words.length - 1];
-      if (p && p.clip === w.clip && w.s - q.e < 0.32 && w.e - p.words[0].s <= t.max) p.words.push(w); else parts.push({ clip: w.clip, words: [w] });
+      if (p && p.clip === w.clip && w.s - q.e < 0.32 && (w.e - p.words[0].s <= t.max || w.first === false)) p.words.push(w); else parts.push({ clip: w.clip, words: [w] });
     });
     const shots = []; let at = 0;
     parts.forEach((p, n) => {
@@ -148,7 +148,7 @@
       const a = p.words[0], z = p.words[p.words.length - 1], was = parts[n - 1], next = parts[n + 1];
       const before = was && was.clip === p.clip ? was.words[was.words.length - 1].e : 0, after = next && next.clip === p.clip ? next.words[0].s : clips[p.clip].len;
       const from = Math.max(0, a.s - clamp((a.s - before) / 2, 0, 0.09)), to = Math.min(clips[p.clip].len, z.e + clamp((after - z.e) / 2, 0, 0.14)), frames = Math.max(3, Math.round((to - from) * fps));
-      shots.push({ from: at, frames, clip: p.clip, at: from, span: frames / fps, map: Array.from({ length: frames }, (_, i) => i / frames), look: t.look, zoom: t.zoom[n % t.zoom.length], push: t.push, words: p.words.map(w => ({ t: w.t, s: at / fps + w.s - from, e: at / fps + w.e - from })) });
+      shots.push({ from: at, frames, clip: p.clip, at: from, span: frames / fps, map: Array.from({ length: frames }, (_, i) => i / frames), look: t.look, zoom: t.zoom[n % t.zoom.length], push: t.push, words: p.words.map(w => Object.assign({}, w, { s: at / fps + w.s - from, e: at / fps + w.e - from })) });
       at += frames;
     });
     return finish(t, clips, shots, fps, at);
@@ -160,7 +160,7 @@
       const c = clips[s.clip], a = Math.floor(s.at * 10), b = Math.max(a + 1, Math.ceil((s.at + s.span) * 10));
       s.x = c.scan ? mean(c.scan.x.slice(a, b)) || 0.5 : 0.5; s.y = c.scan ? mean(c.scan.y.slice(a, b)) || 0.5 : 0.5;
       if (!i) return;
-      const name = s.drop ? t.at : t.cuts[(i - 1) % t.cuts.length], room = Math.min(s.frames, shots[i - 1].frames) * 0.8;
+      let name = s.drop ? t.at : t.cuts[(i - 1) % t.cuts.length]; if (t.calm && /flash|leak/i.test(name) && joins.some(j => j.name === name)) name = ''; const room = Math.min(s.frames, shots[i - 1].frames) * 0.8;
       if (name) joins.push({ name, cut: s.from, room });
       else if (t.hit) sounds.push({ id: t.hit, at: s.from / fps });
       if (s.drop) { sounds.push({ id: 'impact-10', at: s.from / fps }); if (s.from / fps > 2) sounds.push({ id: 'riser-01', at: s.from / fps }); }

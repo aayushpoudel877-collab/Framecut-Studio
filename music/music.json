@@ -1,0 +1,62 @@
+[
+ {
+  "file": "shadow-self.ogg",
+  "name": "Dark beat",
+  "beat": 0.633,
+  "length": 70.896
+ },
+ {
+  "file": "tension.ogg",
+  "name": "Tension",
+  "beat": 0.6682,
+  "length": 74.838
+ },
+ {
+  "file": "strange-brew.ogg",
+  "name": "Night walk",
+  "beat": 0.5184,
+  "length": 74.65
+ },
+ {
+  "file": "make-funk.ogg",
+  "name": "Funky",
+  "beat": 0.6074,
+  "length": 77.747
+ },
+ {
+  "file": "make-money.ogg",
+  "name": "Fast and driving",
+  "beat": 0.465,
+  "length": 74.4
+ },
+ {
+  "file": "day-jobs.ogg",
+  "name": "Chill beat",
+  "beat": 0.5455,
+  "length": 78.552
+ },
+ {
+  "file": "windows-down.ogg",
+  "name": "Lofi",
+  "beat": 0.5467,
+  "length": 78.725
+ },
+ {
+  "file": "night-life.ogg",
+  "name": "Retro night",
+  "beat": 0.6449,
+  "length": 72.229
+ },
+ {
+  "file": "happy-dance.ogg",
+  "name": "Happy",
+  "beat": 0.5011,
+  "length": 72.158
+ },
+ {
+  "file": "blue-skies.ogg",
+  "name": "Bright and warm",
+  "beat": 0.55,
+  "length": 79.2
+ }
+]

@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>Reel Editor</title>
+<link rel="stylesheet" href="panel.css">
+<body class="reel">
+<header>
+  <button id="pick">Add raw video</button>
+  <button id="mine">Use my timeline</button>
+  <span id="have"></span>
+</header>
+<p id="status" role="status" hidden><span></span><progress max="1"></progress><button id="cancel">Cancel</button></p>
+<main>
+  <section id="stage" aria-label="Preview">
+    <canvas id="preview" width="540" height="960" aria-label="Preview of the edit"></canvas>
+    <video id="result" controls loop hidden aria-label="Your finished edit"></video>
+    <p id="about"></p>
+    <div id="colours" role="group" aria-label="Colours of the style"></div>
+  </section>
+  <section id="work">
+    <div role="tablist" aria-label="Steps">
+      <button role="tab" id="tab-words" aria-controls="words" aria-selected="true">Transcript</button>
+      <button role="tab" id="tab-styles" aria-controls="styles" aria-selected="false" tabindex="-1">Style</button>
+      <button role="tab" id="tab-extras" aria-controls="extras" aria-selected="false" tabindex="-1">Pictures and brand</button>
+      <button role="tab" id="tab-list" aria-controls="list" aria-selected="false" tabindex="-1">Plan</button>
+    </div>
+    <div id="words" role="tabpanel" aria-labelledby="tab-words" class="script">
+      <label for="script">Paste what is said in the video, in the same order. Put stars around a word to make it the big one: this is *free*</label>
+      <textarea id="script" rows="12"></textarea>
+      <div class="row">
+        <button id="open">Open a text or subtitle file</button>
+        <label>Word timing <select id="model"><option value="none">Fit my transcript to the voice, no AI</option><option value="large-v3-turbo">Listen, best for Nepali (1.6 GB)</option><option value="medium">Listen, good (1.5 GB)</option><option value="small">Listen, English only (0.5 GB)</option></select></label>
+        <label id="spoken" hidden>Language <select id="language"><option value="auto">Detect</option><option value="ne">Nepali</option><option value="hi">Hindi</option><option value="en">English</option></select></label>
+      </div>
+    </div>
+    <div id="styles" role="tabpanel" aria-labelledby="tab-styles" hidden><div id="wall" class="tall"></div></div>
+    <div id="extras" role="tabpanel" aria-labelledby="tab-extras" hidden>
+      <h2>Your pictures and videos</h2>
+      <p class="empty">A picture comes up when its file name is said, so call it malta.jpg or visa.png. The others are spread over the video.</p>
+      <ul id="clips"></ul>
+      <button id="add-media">Add pictures or videos</button>
+      <h2>Your brand</h2>
+      <p class="empty">Fill in what you want to show. The last card and the corner logo use these. They stay on this PC.</p>
+      <div id="brand" class="fields"></div>
+      <button id="logo">Choose a logo</button>
+    </div>
+    <div id="list" role="tabpanel" aria-labelledby="tab-list" hidden></div>
+  </section>
+</main>
+<footer id="options">
+  <label>Shape <select id="shape"><option value="1080x1920">Reel 9:16</option><option value="1080x1350">Post 4:5</option><option value="1080x1080">Square 1:1</option><option value="1920x1080">Wide 16:9</option></select></label>
+  <label>Music <select id="music"></select></label>
+  <label><input type="checkbox" id="effects" checked> Sound effects</label>
+  <label><input type="checkbox" id="behind" checked> Behind the person</label>
+  <label><input type="checkbox" id="ending" checked> Last card</label>
+  <button id="plan">Plan the edit</button>
+  <button id="make" class="main">Make the edit</button>
+  <button id="add" class="main" hidden>Put on timeline</button>
+</footer>
+<script src="captions.js"></script>
+<script src="script.js"></script>
+<script src="styles.js"></script>
+<script src="render.js"></script>
+<script src="common.js"></script>
+<script src="transitions.js"></script>
+<script src="effects-list.js"></script>
+<script src="wall.js"></script>
+<script src="grade-core.js"></script>
+<script src="media.js"></script>
+<script src="auto-core.js"></script>
+<script src="edit.js"></script>
+<script src="icons.js"></script>
+<script src="graphics-list.js"></script>
+<script src="director.js"></script>
+<script src="reel-draw.js"></script>
+<script src="reel-list.js"></script>
+<script src="reel.js"></script>
+</body>
+</html>

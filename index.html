@@ -5,16 +5,16 @@
 <title>Caption Panel</title>
 <link rel="stylesheet" href="panel.css">
 <body>
-<header>
+<header class="if-new">
   <label>Language
     <select id="language"><option value="auto">Detect</option><option value="ne">Nepali</option><option value="hi">Hindi</option><option value="en">English</option></select>
   </label>
   <label>Accuracy
     <select id="model">
-      <option value="large-v3-turbo">Best, use for Nepali (1.6 GB, once)</option>
-      <option value="medium">Good (1.5 GB, once)</option>
-      <option value="small">Fast, English only (0.5 GB, once)</option>
-      <option value="none">Do not listen, use my script and the pauses</option>
+      <option value="large-v3-turbo">Best, for Nepali (1.6 GB)</option>
+      <option value="medium">Good (1.5 GB)</option>
+      <option value="small">Fast, English only (0.5 GB)</option>
+      <option value="none">Fit my script to the voice, no AI</option>
     </select>
   </label>
   <button id="listen" class="main">Listen to timeline</button>
@@ -47,11 +47,11 @@
       <div class="bar">
         <button id="key" disabled>Make key word</button>
         <button id="remove" disabled>Remove word</button>
-        <button id="open-srt" class="tool">Open .srt</button>
+        <button id="open-srt" class="tool if-new">Open .srt</button>
         <button id="save-srt" class="tool">Save .srt</button>
         <label class="check"><input type="checkbox" id="roman"> Roman letters</label>
       </div>
-      <details class="script"><summary>Use my own script</summary>
+      <details class="script if-new"><summary>Use my own script</summary>
         <label for="script">Paste what is said, in the same order. Your spelling is kept, and each word is placed on the voice.</label>
         <textarea id="script" rows="6"></textarea>
         <button id="use" class="main">Put my script on the voice</button>
@@ -63,7 +63,7 @@
 </main>
 
 <footer>
-  <label>Add as <select id="output"></select></label>
+  <label class="if-new">Add as <select id="output"></select></label>
   <button id="add" class="main" disabled>Add captions</button>
 </footer>
 <script src="captions.js"></script>

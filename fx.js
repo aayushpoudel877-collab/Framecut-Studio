@@ -90,9 +90,19 @@ function moveKeys(t, info, half) {
   for (let f = 0; f <= n; f++) b.push(key(f, 0.5 + f / n / 2));
   return { a, b };
 }
+async function drawn(t, n, info) {
+  const file = path.join(outFolder(info), stampName(t.name) + '.mov');
+  await writeClip(info, file, 0, n, (g, f) => { g.clearRect(0, 0, info.W, info.H); g.save(); t.cover({ g, W: info.W, H: info.H, p: (f + 0.5) / n, a: colours.a, b: colours.b }); g.restore(); }, 'Drawing the transition');
+  return file;
+}
 $('add').onclick = () => busy(async () => {
   say('Finding the cuts', null);
-  const t = pick(), len = +$('length').value, info = await readTimeline(), { head, list } = await cuts();
+  const t = pick(), len = +$('length').value, info = await readTimeline(), long = Math.max(2, Math.round(len * info.fps));
+  if (change) { // its middle stays on the cut
+    if (t.move) throw new Error(`${t.name} moves the clips themselves, so it cannot take the place of this one. Pick one from Light, Slides or Shapes, or press Stop changing.`);
+    await startAt(); const was = Math.round(change.length * info.fps); await swap(await drawn(t, long, info), long / info.fps, (Math.floor(was / 2) - Math.floor(long / 2)) / info.fps); return say(added(t.name));
+  }
+  const { head, list } = await cuts();
   if (!list.length) throw new Error(info.app === 'AEFT' ? 'No cut found. Put one layer where the other ends, so there is a cut between them.' : 'No cut found. Two clips must touch each other on the same track, with no gap.');
   const near = list.slice().sort((x, y) => Math.abs(x[0] - head) - Math.abs(y[0] - head))[0];
   const wanted = $('place').value === 'all' ? list : [near], fit = wanted.filter(c => c[1] >= len / 2);
@@ -108,9 +118,8 @@ $('add').onclick = () => busy(async () => {
     skipped += kept;
     if (plain) note = ' Blur could not be added in this version of Premiere Pro; the movement was.';
   } else {
-    const n = Math.max(2, Math.round(len * info.fps)), file = path.join(outFolder(info), stampName(t.name) + '.mov');
-    await writeClip(info, file, 0, n, (g, f) => { g.clearRect(0, 0, info.W, info.H); g.save(); t.cover({ g, W: info.W, H: info.H, p: (f + 0.5) / n, a: colours.a, b: colours.b }); g.restore(); }, 'Drawing the transition');
-    at.forEach(c => add.push([file, Math.max(0, Math.round(c * info.fps) - Math.floor(n / 2)) / info.fps, n / info.fps, 'video']));
+    const file = await drawn(t, long, info);
+    at.forEach(c => add.push([file, Math.max(0, Math.round(c * info.fps) - Math.floor(long / 2)) / info.fps, long / info.fps, 'video']));
   }
   const s = soundOf($('sound').value);
   if (s) at.forEach(c => add.push([path.join(HERE, 'sounds', s.file), Math.max(0, c - s.peak), s.length, 'audio']));
@@ -120,5 +129,6 @@ $('add').onclick = () => busy(async () => {
   say(`${t.name} added to ${count === 1 ? '1 cut' : count + ' cuts'}.` + (skipped ? ` ${skipped} skipped: clips too short, or already animated.` : '') + note);
 });
 
+changeable(() => ({ name: pick().name, controls: readControls(), colours }), s => { choose(named(T, s.name)); setControls(s.controls); colours = s.colours; });
 choose(0);
 requestAnimationFrame(frame);

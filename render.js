@@ -130,7 +130,7 @@
 
   function drawText(ctx, text, x, y, size, asc, desc, p) {
     const [c1, c2] = p.fill, e = p.glow, lit = e || c2, dark = (a, k = '#000000') => alpha(e || k, a);
-    const grad = (...stops) => { const g = ctx.createLinearGradient(0, y - asc, 0, y + desc * 0.6); stops.forEach(([o, c]) => g.addColorStop(o, c)); return g; };
+    const grad = (...stops) => { const g = p.across ? ctx.createLinearGradient(x, 0, x + ctx.measureText(text).width, 0) : ctx.createLinearGradient(0, y - asc, 0, y + desc * 0.6); stops.forEach(([o, c]) => g.addColorStop(o, c)); return g; };
     const fill = f => { ctx.fillStyle = f; ctx.fillText(text, x, y); };
     const stroke = (c, w) => { ctx.strokeStyle = c; ctx.lineWidth = w; ctx.strokeText(text, x, y); };
     const shadow = (c, b, dy) => { ctx.shadowColor = c; ctx.shadowBlur = b; ctx.shadowOffsetY = dy || 0; };
@@ -139,8 +139,8 @@
 
     switch (p.light) {
       case 'glow':
-        shadow(alpha(lit, 0.75), size * 0.55); fill(c2);
-        shadow(alpha(lit, 0.9), size * 0.2); fill(c2);
+        shadow(alpha(lit, 0.75), size * 0.55 * (p.wide || 1)); fill(c2);
+        shadow(alpha(lit, 0.9), size * 0.2 * (p.wide || 1)); fill(c2);
         off(); fill(body);
         break;
       case 'neon':
@@ -166,6 +166,9 @@
       case 'outline':
         shadow('rgba(0,0,0,.45)', size * 0.08, size * 0.05); stroke(e || '#000000', size * 0.2); off();
         fill(body);
+        break;
+      case 'halo': // a white edge with coloured light around it
+        shadow(alpha(e || c2, 0.95), size * 0.4); stroke('#ffffff', size * 0.17); stroke('#ffffff', size * 0.17); off(); stroke('#ffffff', size * 0.17); fill(body);
         break;
       case 'echo':
         for (const [k, a] of [[3, 0.25], [2, 0.45], [1, 0.75]]) for (const d of [-1, 1]) {
@@ -388,5 +391,5 @@
     return { ops, draw, sig, layers, layout: get, moving: st.follow || st.layout === 'bubble' };
   }
 
-  root.Render = { loadFonts, make, css, isDev };
+  root.Render = { loadFonts, make, css, isDev, sprite, measure, move, mix, font: setFont };
 })(window);

@@ -21,12 +21,12 @@ function filter(box, names, apply) {
 }
 // Tiles that move while the pointer or the keyboard is on them. show(i, g, W, H, seconds); seconds is null at rest.
 let hover = null;
-function wall(names, show, onPick) {
+function wall(names, show, onPick, [W, H] = [160, 100]) {
   return names.map((name, i) => {
     const b = document.createElement('button'), cv = document.createElement('canvas'), label = document.createElement('span');
-    cv.width = 160; cv.height = 100; label.textContent = name;
+    cv.width = W; cv.height = H; label.textContent = name;
     b.append(cv, label);
-    const g = cv.getContext('2d'), draw = t => show(i, g, 160, 100, t);
+    const g = cv.getContext('2d'), draw = t => show(i, g, W, H, t);
     draw(null);
     b.onmouseenter = b.onfocus = () => { hover = { draw, from: performance.now() }; };
     b.onmouseleave = b.onblur = () => { if (hover && hover.draw === draw) { hover = null; draw(null); } };
@@ -48,6 +48,7 @@ function soundMenu() {
   SOUNDS.forEach(s => $('sound').add(new Option(s.name, s.file)));
 }
 async function files(list) {
+  const clip = change && list.find(f => f[3] === 'video'); if (clip) return swap(clip[0], clip[2]); // its sound is on the timeline already
   const file = path.join(TMP, 'files.json');
   fs.writeFileSync(file, JSON.stringify(list));
   await host(`cpFiles(${JSON.stringify(file)})`);

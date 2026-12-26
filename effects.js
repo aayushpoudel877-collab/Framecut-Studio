@@ -42,8 +42,9 @@ function frame(ms) {
 
 $('add').onclick = () => busy(async () => {
   say('Reading the timeline', null);
-  const e = E[now], o = opts(), info = await readTimeline(), [head, end] = (await host('cpAt()')).split('\t').map(Number);
-  const start = Math.round(head * info.fps) / info.fps, add = [];
+  const e = E[now], o = opts(), info = await readTimeline(), [, end] = (await host('cpAt()')).split('\t').map(Number);
+  if (change && !e.cover) throw new Error(`${e.name} changes the clip itself, so it cannot take the place of this one. Pick another effect, or press Stop changing.`);
+  const start = Math.round(await startAt() * info.fps) / info.fps, add = [];
   let note = ''; personNote = '';
   // covers may run on past the clip; movement and After Effects layers stop where it ends
   const len = e.cover ? Math.min(o.len, info.length - start) : Math.min(o.len, end - start), n = Math.floor(len * info.fps + 0.01);
@@ -66,8 +67,9 @@ $('add').onclick = () => busy(async () => {
   const s = soundOf($('sound').value);
   if (s) add.push([path.join(HERE, 'sounds', s.file), start, s.length, 'audio']);
   if (add.length) await files(add);
-  say(`${e.name} added.` + note + personNote);
+  say(added(e.name) + note + personNote);
 });
+changeable(() => ({ name: E[now].name, controls: readControls() }), s => { choose(named(E, s.name)); setControls(s.controls); });
 
 choose(0);
 requestAnimationFrame(frame);

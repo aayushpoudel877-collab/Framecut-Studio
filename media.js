@@ -179,10 +179,15 @@ async function mediaFrames(file, rate, side) {
   return { close: () => feed.return(), async at(f) { while (have < (photo ? 0 : f)) { const r = await feed.next(); have++; if (r.done) break; g.putImageData(new ImageData(new Uint8ClampedArray(r.value.buffer, r.value.byteOffset, r.value.length), w, h), 0, 0); } return c; } };
 }
 // Lets the user choose a photo or video. Gives { path, pic } with its first frame, or nothing
-async function pickMedia() {
-  const [file] = await ask('Choose a picture or video', 'Pictures and videos:*.png;*.jpg;*.jpeg;*.webp;*.bmp;*.mp4;*.mov;*.m4v;*.mkv;*.webm,All files:*.*', false); if (!file) return null;
+async function openMedia(file) {
   const m = await mediaFrames(file, 30, 640); try { return { path: file, pic: toCanvas(await m.at(0)) }; } finally { m.close(); }
 }
+async function pickMedia() {
+  const [file] = await ask('Choose a picture or video', 'Pictures and videos:*.png;*.jpg;*.jpeg;*.webp;*.bmp;*.mp4;*.mov;*.m4v;*.mkv;*.webm,All files:*.*', false); return file ? openMedia(file) : null;
+}
+// The picture a saved look was made with. gone: its name, when it is no longer there
+async function mediaAgain(file) { try { return file ? await openMedia(file) : { path: '', pic: null }; } catch (e) { return { path: '', pic: null, gone: path.basename(file) }; } }
+const goneNote = m => m.gone ? ` "${m.gone}" is no longer on this computer, so choose the picture again.` : '';
 // Where the person stands, as { x, chin, half width } in parts of the frame, smoothed over about a second so a ring around them glides
 function seats(person, frames, fps) {
   const step = Math.max(5, Math.floor(frames / 200)), list = [], mid = a => a.slice().sort((p, q) => p - q)[a.length >> 1];

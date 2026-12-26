@@ -2,7 +2,7 @@ const { FONTS, PRESETS, LAYOUTS, LIGHTS, BOXES, MOTIONS } = Styles;
 const state = { words: [], preset: 0, over: {}, y: 0.7, roman: false, info: null };
 try { Object.assign(state, JSON.parse(localStorage.getItem('captions') || '{}')); } catch (e) { /* damaged save: start clean */ }
 if (!PRESETS[state.preset]) state.preset = 0;
-const save = () => localStorage.setItem('captions', JSON.stringify(state));
+const save = () => { if (!change) localStorage.setItem('captions', JSON.stringify(state)); }; // your own words come back after changing a clip
 
 const SAMPLE = [['make', 0, 0.25], ['your', 0.25, 0.45], ['captions', 0.45, 1], ['pop', 1, 1.6]].map(([t, s, e]) => ({ t, s, e }));
 const style = () => Object.assign({}, PRESETS[state.preset], { y: state.y }, state.over);
@@ -76,13 +76,13 @@ let still = null, stillFor = '';
 async function loadStill() { // one frame of the footage under the captions
   const i = state.info, c = caps[at];
   if (!i || !c || !state.words.length) return;
-  const clip = i.clips.find(k => c.start >= k.start && c.start < k.end && !/\.(wav|mp3|aac|m4a|aif+|flac|ogg)$/i.test(k.file));
-  const id = clip ? clip.file + c.start : '';
+  const t = c.start + (change ? change.at - change.from : 0), clip = i.clips.find(k => t >= k.start && t < k.end && !/\.(wav|mp3|aac|m4a|aif+|flac|ogg)$/i.test(k.file));
+  const id = clip ? clip.file + t : '';
   if (id === stillFor) return;
   stillFor = id;
   if (!clip) { still = null; return; }
   const out = path.join(TMP, `still-${process.pid}-${at}.jpg`);
-  const p = spawn(tools.ffmpeg, ['-v', 'error', '-y', '-ss', String(clip.from + (c.start - clip.start) * clip.speed), '-i', clip.file, '-frames:v', '1', '-vf', 'scale=720:-2', out], { windowsHide: true });
+  const p = spawn(tools.ffmpeg, ['-v', 'error', '-y', '-ss', String(clip.from + (t - clip.start) * clip.speed), '-i', clip.file, '-frames:v', '1', '-vf', 'scale=720:-2', out], { windowsHide: true });
   p.on('error', () => {});
   p.on('close', code => {
     if (code || id !== stillFor || !fs.existsSync(out)) return;
@@ -290,11 +290,12 @@ $('save-srt').onclick = () => busy(async () => {
   fs.writeFileSync(file, '\uFEFF' + Captions.srt(Captions.group(state.words.map(shown), style().max))); say('Saved: ' + file);
 });
 async function renderClip(info, list, file) {
-  let r = Render.make(list, style(), info.W, info.H); const end = Math.min(list[list.length - 1].end, info.length);
-  const f0 = Math.floor(list[0].start * info.fps), f1 = Math.ceil(end * info.fps);
+  let r = Render.make(list, style(), info.W, info.H); const last = list[list.length - 1].end;
+  // a clip that is being changed keeps its first frame and does not get shorter, so cuts made in it stay right
+  const f0 = change ? Math.round(change.from * info.fps) : Math.floor(list[0].start * info.fps), f1 = change ? Math.max(f0 + Math.round(change.length * info.fps), Math.ceil(last * info.fps)) : Math.ceil(Math.min(last, info.length) * info.fps), moved = change ? Math.round(await startAt() * info.fps) - f0 : 0;
   if (f1 <= f0) throw new Error('The captions are past the end of this timeline. Press "Listen to timeline" again.');
   personNote = '';
-  const person = style().behind && await tryPerson(() => personUnder(info, f0, f1));
+  const person = style().behind && await tryPerson(() => personUnder(info, f0 + moved, f1 + moved));
   if (person) {
     const st = style();
     if (state.y === 0.7) r = Render.make(list, Object.assign({}, st, { y: behindHeight(person) }), info.W, info.H); // unless a height was chosen: just behind the head
@@ -312,10 +313,11 @@ async function renderClip(info, list, file) {
 }
 $('add').onclick = () => busy(async () => {
   say('Reading the timeline', null);
-  const info = await readTimeline(), kind = $('output').value;
+  if (!state.words.length) throw new Error('There are no words yet. Press "Listen to timeline" first.');
+  const info = await readTimeline(), kind = change ? 'clip' : $('output').value;
   const list = Captions.group(state.words.map(shown), style().layout === 'one' ? 1 : style().max);
   if (style().behind && kind !== 'clip') throw new Error('Captions behind the person need "Add as" set to the finished clip. Change that, or set Depth to in front.');
-  if (state.info && (info.name !== state.info.name || info.W !== state.info.W || info.H !== state.info.H)) throw new Error(`These words came from "${state.info.name}", but "${info.name}" is open. Open "${state.info.name}", or press "Listen to timeline" again.`);
+  if (!change && state.info && (info.name !== state.info.name || info.W !== state.info.W || info.H !== state.info.H)) throw new Error(`These words came from "${state.info.name}", but "${info.name}" is open. Open "${state.info.name}", or press "Listen to timeline" again.`);
   if (kind === 'layers') {
     const file = path.join(TMP, 'layers.json');
     fs.writeFileSync(file, JSON.stringify(Render.make(list, style(), info.W, info.H).layers(info.fps)));
@@ -331,9 +333,15 @@ $('add').onclick = () => busy(async () => {
     const file = path.join(outFolder(info), stampName('captions') + '.mov');
     const [start, length] = await renderClip(info, list, file);
     say('Placing the clip', null);
-    await host(`cpPlace(${JSON.stringify(file)}, ${start}, ${length})`);
-    say('Added on the top track. To change the look, delete that clip and add again.' + personNote);
+    await (change ? swap(file, length) : host(`cpPlace(${JSON.stringify(file)}, ${start}, ${length})`));
+    say(added('Captions', ' on the top track') + ' To change them later, press Change clip.' + personNote);
   }
+});
+
+changeable(() => Object.assign({}, state, { preset: PRESETS[state.preset].name }), async s => {
+  Object.assign(state, s, { preset: named(PRESETS, s.preset), info: change ? await readTimeline() : s.info });
+  at = 0; focusWord = -1; still = null; stillFor = ''; $('roman').checked = state.roman; [...$('wall').children].forEach((b, i) => b.setAttribute('aria-pressed', i === state.preset));
+  rebuild(); drawAdjust(); drawList();
 });
 
 // ---------- start ----------

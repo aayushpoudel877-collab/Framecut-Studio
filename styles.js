@@ -24,6 +24,10 @@
     rozha:     { name: 'Rozha One (Nepali)', file: 'RozhaOne-Regular', dev: 'rozha' },
     modak:     { name: 'Modak (Nepali)', file: 'Modak', dev: 'modak' },
     kalam:     { name: 'Kalam Bold (Nepali)', file: 'Kalam-Bold', dev: 'kalam' },
+    baloo:     { name: 'Baloo 2 ExtraBold', file: 'Baloo2-ExtraBold', dev: 'baloo' },
+    league:    { name: 'League Gothic', file: 'LeagueGothic-Regular', dev: 'khand' },
+    bebas:     { name: 'Bebas Neue', file: 'BebasNeue-Regular', dev: 'khand' },
+    classic:   { name: 'Instrument Serif', file: 'InstrumentSerif-Regular', dev: 'rozha' },
   };
 
   // font/side: key word font, other words' font. fill: [top, bottom]. up: 'key' or 'all' for capitals.

@@ -1,5 +1,7 @@
 // node test/check.js : caption logic, preset data and the host scripts against stand-ins.
+if (!process.execArgv.includes('--expose-internals')) process.exit(require('child_process').spawnSync(process.execPath, ['--expose-internals', __filename], { stdio: 'inherit' }).status); // for es3.js
 const assert = require('assert'), fs = require('fs'), path = require('path');
+assert.deepStrictEqual(require('./es3.js')(fs.readFileSync(path.join(__dirname, '..', 'host.jsx'), 'utf8')), [], 'Adobe would read host.jsx differently');
 const C = require('../captions.js'), S = require('../styles.js'), { premiere, afterEffects } = require('./fake-host.js');
 const w = (t, s, e, k) => ({ t, s, e, k });
 
@@ -178,5 +180,70 @@ EFFECTS.filter(e => e.free).forEach(e => { const at = p => Object.assign({ s: 1,
 // colours: same shading, your colour; subtitle files read back the same
 const { tint } = require('../styles.js'); assert.deepStrictEqual(tint(['#ff3b6b', '#ff3b6b'], '#00aa00'), ['#00aa00', '#00aa00']); assert(tint(['#ff9ad5', '#ff4fae'], '#0000ff')[0] !== '#0000ff');
 { const w = C.fromSrt('1\r\n00:00:01,000 --> 00:00:02,000\r\n<i>नमस्ते</i> friends\r\n\r\n2\r\n00:01:00,500 --> 00:01:01,000\r\nBye'); assert.deepStrictEqual(w.map(x => x.t), ['नमस्ते', 'friends', 'Bye']); assert.strictEqual(w[2].s, 60.5); assert(Math.abs(w[1].e - 2) < 0.01); }
+// the reel editor: what goes where, from the words alone
+{
+  const Di = require('../director.js'), Sc = require('../script.js'), IC = require('../icons.js'), at = r => r.words.map(w => w.t).join(' '), look = { max: 3, wide: 18, menu: { behind: 6, card: 11, top: 5, icons: 4, number: 5 }, number: { kind: 'big' }, icon: { kind: 'tile', where: 'above' } };
+  let t = 0; const say = text => { t = 0; return text.split(' ').map((x, id) => { const d = 0.12 + x.length * 0.045, o = { t: x, s: t, e: t + d, id }; t += d + (/[.?!।]$/.test(x) ? 0.35 : /,$/.test(x) ? 0.12 : 0.02); return o; }); };
+  const { nepali, english } = require('./scripts.json');
+  const [ne, en] = [nepali, english].map(x => Di.plan(say(x), look, { media: [{ name: 'malta 2.jpg', path: 'a' }, { name: 'nothing.mp4', path: 'b' }] }));
+  [[ne, nepali], [en, english]].forEach(([rows, text]) => {
+    assert.strictEqual(rows.map(at).join(' '), text, 'every word once, in order');
+    rows.forEach((r, i) => { assert(r.to > r.from && r.words.length <= 4 && r.words[r.key], at(r)); assert(!i || r.from >= rows[i - 1].to - 1e-6, 'phrases do not overlap'); assert(!/^(को|मा|ले|लाई|पनि|छ|गर्नुहोस्)$/.test(r.words[0].t), 'a phrase starts with an ending: ' + at(r)); });
+    const g = rows.filter(r => r.graphic).map(r => r.graphic); g.forEach((x, i) => assert(x.to > x.from && (!i || x.from >= g[i - 1].to - 1e-6), 'graphics do not overlap'));
+    const all = Di.sounds(rows, look, { joins: [3.2], end: 40 }); assert(all.length > rows.length / 2); all.forEach((h, i) => { assert(fs.existsSync(path.join(__dirname, '../sounds', h.id + '.wav')), h.id); assert(!i || h.at >= all[i - 1].at); });
+  });
+  const kinds2 = rows => rows.filter(r => r.graphic && r.graphic.text).map(r => r.graphic.text), kinds = rows => rows.filter(r => r.graphic).map(Di.what), has = (rows, x) => assert(kinds(rows).some(k => k.startsWith(x)), `${x} is missing: ${kinds(rows)}`);
+  ['swap:a', 'list', 'number', 'cta:call'].forEach(x => has(ne, x)); ['top:step', 'list', 'number', 'cta:follow'].forEach(x => has(en, x)); assert(kinds(en).concat(kinds(ne)).some(k => k.endsWith(':b')), 'a picture that is never named is used too');
+  assert.strictEqual(en[0].style, 'behind', 'the first words are big'); assert.deepStrictEqual(en.find(r => /captions,/.test(at(r))).graphic.items.map(x => x.t), ['captions', 'transitions', 'sound effects', 'color grading']); // also when the phrases are so short that an item is cut in two
+  assert.deepStrictEqual(Di.plan(say(english), Object.assign({}, look, { max: 2, wide: 14 })).find(r => r.graphic && r.graphic.items).graphic.items.map(x => x.t), ['captions', 'transitions', 'sound effects', 'color grading']); assert.deepStrictEqual(ne.find(r => r.graphic && r.graphic.items).graphic.items.map(x => x.t), ['Long gap छ', 'low GPA छ', 'without IELTS']);
+  assert(!Di.plan(say('If you edit, and you like it, you should try this.'), look).some(r => r.graphic && r.graphic.items), 'commas alone do not make a list'); assert(kinds2(en).some(k => /open the panel/.test(k)), 'a step shows its whole sentence');
+  assert.strictEqual(Di.plan(say('this is *really* very good'), look)[0].words.concat(Di.plan(say('this is *really* very good'), look)[1].words).find(w => w.k).t, 'really', 'stars choose the big word');
+  // every choice in the plan can be made, and is read back the same
+  [['हरेक हप्ता 2 वटा mock test हुन्छ।', 'mock test'], ['MCQ र question को practice', 'MCQ'], ['Post three times a week', 'week'], ['24', '24']].forEach(([t, want]) => assert.strictEqual(Di.title(t.split(' ').map(x => ({ t: x }))), want, 'the title of a step'));
+  ['none', 'icons:clock', 'icons:brand:youtube', 'number', 'number:down', 'list', 'top:search', 'top:step', 'roll:a', 'window:b', 'cta:save'].forEach(v => { const rows = Di.plan(say(english), look), i = rows.findIndex(r => /200/.test(at(r))); Di.give(rows, i, v, [{ name: 'a', path: 'a' }, { name: 'b', path: 'b' }]); Di.time(rows, 30, t, look); assert.strictEqual(Di.what(rows[i]), v); });
+  Di.plain(en, look).forEach(r => assert(!/behind|stage/.test(r.style) && !(r.graphic && /swap|window/.test(r.graphic.kind)), 'without a cut-out nothing goes behind the person'));
+  // shots never cut a phrase in two, and words keep what is known about them
+  const said = Di.phrases(say(english).map(w => Object.assign(w, { clip: 0 })), look), shots = Au.talk({ kind: 'Talking', cuts: ['', ''], zoom: [1, 1.2], push: 0.3, max: 2.4, look: 'Vivid', strength: 0.5 }, [{ len: t }], said, { fps: 30, length: 999 });
+  { const calm = Au.talk({ kind: 'Talking', calm: true, cuts: ['White flash', 'Zoom in'], zoom: [1], push: 0, max: 1.5, look: 'Vivid', strength: 0.5 }, [{ len: t }], said, { fps: 30, length: 999 }).joins.map(j => j.name); assert(calm.filter(n => n === 'White flash').length === 1 && calm.filter(n => n === 'Zoom in').length > 2, 'one flash in a video: ' + calm); }
+  const back = shots.shots.flatMap(s => { assert(s.words[0].first !== false, 'a shot starts inside a phrase'); return s.words; }); assert.strictEqual(back.map(w => w.t).join(' '), english); assert(back.every(w => w.id !== undefined));
+  // icons and transcripts
+  'visa college money hours youtube विद्यार्थी समय परीक्षा'.split(' ').forEach(w => { const k = Di.icon(w); assert(k && (k.startsWith('brand:') ? IC.BRAND[k.slice(6)] : IC.LINE[k]), w + ': ' + k); });
+  assert.strictEqual(Sc.spoken('1\n00:00:01,000 --> 00:00:02,000\nनमस्ते [music]\n\n2\n00:00:03,000 --> 00:00:04,000\n<i>hello</i> again').replace(/\s+/g, ' '), 'नमस्ते hello again'); assert.strictEqual(Sc.spoken('0:00\nso today\n0:05 we go').replace(/\s+/g, ' '), 'so today we go');
+  const beds = JSON.parse(fs.readFileSync(path.join(__dirname, '../music/music.json'), 'utf8')), from = fs.readFileSync(path.join(__dirname, '../music/CREDITS.md'), 'utf8'), looks = fs.readFileSync(path.join(__dirname, '../reel-list.js'), 'utf8');
+  beds.forEach(b => assert(fs.existsSync(path.join(__dirname, '../music', b.file)) && from.includes(`| ${b.file} |`), b.file)); const used = [...looks.matchAll(/music: '([^']+)'/g)].map(m => m[1]); assert.strictEqual(used.length, 10); used.forEach(m => assert(beds.some(b => b.file === m + '.ogg'), m));
+}
+// a clip changed later: the new file takes the old one's place, in both apps
+for (const make of [premiere, afterEffects]) {
+  const h = make([], { tracks: 2, seconds: 20 }), pr = h.name === 'PPRO', [A, B, C, D] = ['Bars', 'Pie', 'Long', 'Late'].map(n => `D:\\f\\Graphics\\${n}.mov`), q = JSON.stringify, rows = r => ok(r).split('\n').filter(Boolean).map(x => x.split('\t')).map(([f, t]) => [decodeURIComponent(f), +t]);
+  const go = t => { if (pr) h.head.seconds = t; else h.comp.time = t; }, ours = () => (pr ? [].concat(...h.video).length && [].concat(...h.video.map(t => [...t.clips])).filter(c => /Graphics/.test(c.projectItem.path)).map(c => ({ c, file: c.projectItem.path, from: c.start.seconds, to: c.end.seconds })) : h.comp.list.filter(l => l.source && /Graphics/.test(l.source.file.fsName)).map(c => ({ c, file: c.source.file.fsName, from: c.startTime, to: c.outPoint }))).sort((x, y) => x.from - y.from);
+  const shape = () => ours().map(o => [path.win32.basename(o.file, '.mov'), +o.from.toFixed(3), +o.to.toFixed(3)]);
+  if (pr) h.video = h.video.map((t, i) => Object.assign(t, { i })); fs.writeFileSync(tmp, JSON.stringify([[A, 2, 1, 'video'], [A, 12, 1, 'video']])); ok(h.run(`cpFiles(${T})`)); if (!pr) ours().forEach(o => { o.c.outPoint = o.from + 1; });
+  assert.deepStrictEqual(shape(), [['Bars', 2, 3], ['Bars', 12, 13]]);
+  go(2.5); assert.deepStrictEqual(rows(h.run('cpHere()'))[0], [A, 2], h.name + ': the clip at the playhead'); assert(!rows(h.run('cpHere()')).some(r => r[1] === 12));
+  { const far = ours()[1].c; far.picked = far.selected = true; assert.deepStrictEqual(rows(h.run('cpHere()')).slice(0, 2), [[A, 12], [A, 2]], 'a selected clip comes first'); far.picked = far.selected = false; }
+  go(12.5); assert.deepStrictEqual(rows(h.run(`cpHere(${q(A)})`)), [[A, 12], [A, 2]], 'every place a file is used, the playhead first'); assert.deepStrictEqual(rows(h.run('cpHere("nothing.mov")')), []);
+  assert.strictEqual(ok(h.run(`cpSwap(${q(A)}, ${q(B)}, 1, 3, 0)`)), '2'); assert.deepStrictEqual(shape(), [['Pie', 2, 5], ['Pie', 12, 15]], 'whole clips get the new length'); assert.strictEqual(h.log.filter(l => l[0] === 'relink').length, 1);
+  { const cut = ours()[0].c; if (pr) cut.end = { seconds: 3.5 }; else cut.outPoint = 3.5; } // the user cut this one shorter
+  assert.strictEqual(ok(h.run(`cpSwap(${q(B)}, ${q(C)}, 3, 4, 0)`)), '2'); assert.deepStrictEqual(shape(), [['Long', 2, 3.5], ['Long', 12, 16]], 'a cut clip stays as it was cut');
+  ok(h.run(`cpSwap(${q(C)}, ${q(D)}, 4, 1, 1.5)`)); assert.deepStrictEqual(shape(), [['Late', 2, 3.5], ['Late', 13.5, 14.5]], 'a transition stays in the middle of its cut');
+  assert(/no longer in the project/.test(err(h.run(`cpSwap(${q(A)}, ${q(B)}, 1, 1, 0)`))));
+  // footage under a cutout: off and on again, and a clip that goes on outside that part is left alone
+  const f = make([{ file: 'D:\\r\\a.mp4', start: 0, end: 5 }, { file: 'D:\\r\\b.mp4', start: 5, end: 10 }], { seconds: 10, real: true }), hide = (a, z, on) => { fs.writeFileSync(tmp, JSON.stringify({ files: ['D:\\r\\a.mp4', 'D:\\r\\b.mp4'], start: a, end: z, hide: on })); return +ok(f.run(`cpHide(${T})`)); }, off = () => (pr ? [...f.video[0].clips].map(c => !!c.disabled) : f.comp.list.map(l => !l.enabled));
+  assert.strictEqual(hide(0, 7, 1), 1); assert.deepStrictEqual(off(), [true, false]); hide(0, 7, 0); assert.deepStrictEqual(off(), [false, false]); assert.strictEqual(hide(0, 10, 1), 0); assert.deepStrictEqual(off(), [true, true]);
+}
+// the user's own templates
+{
+  const h = premiere(media, { tracks: 1, seconds: 10 }); assert.strictEqual(decodeURIComponent(ok(h.run('cpTemplate("D:\\\\t\\\\Title.mogrt")'))), 'Title.mogrt');
+  const [, file, v, s] = h.log.find(l => l[0] === 'template'); assert.deepStrictEqual([file, v], ['D:\\t\\Title.mogrt', 1], 'above the footage'); assert.strictEqual(s, 1, 'not over the voice'); assert.strictEqual(h.video[1].clips[0].start.seconds, 5.4);
+  assert(/could not add/.test(err(h.run('cpTemplate("D:\\\\t\\\\Title.txt")')))); h.head.seconds = 99; assert.strictEqual(ok(h.run('cpAt()')), '99\t1000000000', 'a title can go where there is no clip');
+  const a = afterEffects(media, { seconds: 10 }); assert.strictEqual(decodeURIComponent(ok(a.run('cpTemplate("D:\\\\t\\\\Promo.aep")'))), 'Main Comp', 'the composition nothing else uses'); const l = a.comp.list[a.comp.list.length - 1]; assert.deepStrictEqual([l.source.name, l.startTime, l.top], ['Main Comp', 5.4, true]);
+  assert(/no composition/.test(err(a.run('cpTemplate("D:\\\\t\\\\empty.aep")')))); assert(/cannot open/.test(err(a.run('cpTemplate("D:\\\\t\\\\Title.mogrt")'))));
+}
+// every panel is in the manifest and in the tool bar, and loads files that exist
+{
+  const manifest = fs.readFileSync(path.join(__dirname, '../CSXS/manifest.xml'), 'utf8'), bar = fs.readFileSync(path.join(__dirname, '../common.js'), 'utf8'), pages = fs.readdirSync(path.join(__dirname, '..')).filter(f => f.endsWith('.html'));
+  pages.forEach(f => { const id = f === 'index.html' ? 'main' : f.slice(0, -5); assert(manifest.includes(`<MainPath>./${f}</MainPath>`) && manifest.split(`"com.captionpanel.${id}"`).length === 3, f); assert(new RegExp(`\\b${id}: '`).test(bar), id); [...fs.readFileSync(path.join(__dirname, '..', f), 'utf8').matchAll(/(?:src|href)="([^"#]+)"/g)].forEach(m => assert(fs.existsSync(path.join(__dirname, '..', m[1])), `${f}: ${m[1]}`)); });
+  assert.strictEqual(pages.length, 10);
+}
 fs.unlinkSync(tmp);
 console.log('All checks passed:', S.PRESETS.length, 'styles,', Object.keys(S.FONTS).length, 'fonts,', TRANSITIONS.length, 'transitions,', EFFECTS.length, 'effects,', G.LOOKS.length, 'grades,', Au.TEMPLATES.length, 'templates,', sounds.length, 'sounds,', Gx.LIST.length, 'graphics,', Ca.TEMPLATES.length, 'carousels');

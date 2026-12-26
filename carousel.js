@@ -56,18 +56,23 @@ async function refresh() {
     li.append(s, box); $('clips').append(li);
   });
 }
+const take = async list => { for (let i = 0; i < list.length; i++) { say('Opening ' + path.basename(list[i]), i / list.length); photos.push({ file: list[i], img: await load((await decode(list[i], 'look', 0, 0, 720))[0]) }); } };
 $('choose').onclick = () => busy(async () => {
   const got = await ask('Choose photos and videos', 'Photos and videos:*.jpg;*.jpeg;*.png;*.webp;*.heic;*.mp4;*.mov;*.m4v;*.mkv;*.webm,All files:*.*', true);
   if (photos.length + got.length > 50) throw new Error('A carousel holds up to 50 photos and videos.');
-  for (let i = 0; i < got.length; i++) { say('Opening ' + path.basename(got[i]), i / got.length); photos.push({ file: got[i], img: await load((await decode(got[i], 'look', 0, 0, 720))[0]) }); }
+  await take(got);
   say(''); await refresh();
 });
 $('clear').onclick = () => { photos = []; refresh(); };
+changeable(() => ({ name: T[now].name, o, controls: readControls(), photos: photos.map(p => p.file) }), async s => {
+  const here = s.photos.filter(f => fs.existsSync(f)), gone = s.photos.filter(f => !here.includes(f)).map(f => path.basename(f)); photos = []; await take(here); await refresh();
+  choose(named(T, s.name)); setControls(s.controls); Object.assign(o, s.o); return gone.length ? ` No longer on this computer: ${gone.join(', ')}.` : '';
+});
 
 $('add').onclick = () => busy(async () => {
   if (!photos.length) throw new Error('Choose your photos or videos first.');
   say('Reading the timeline', null);
-  const t = T[now], opts = Object.assign({}, o), info = await readTimeline(), [head] = (await host('cpAt()')).split('\t').map(Number), first = Math.round(head * info.fps), n = Math.round(+$('length').value * info.fps), solid = !!$('behind').value;
+  const t = T[now], opts = Object.assign({}, o), info = await readTimeline(), first = Math.round(await startAt() * info.fps), n = Math.round(+$('length').value * info.fps), solid = !!$('behind').value;
   const cv = document.createElement('canvas'), big = Carousel.view(cv), clips = []; cv.width = info.W; cv.height = info.H;
   const side = photos.length > 12 ? 1080 : 1440;
   try {
@@ -93,7 +98,7 @@ $('add').onclick = () => busy(async () => {
     }
     await writeClip(info, file, 0, n, paint, 'Drawing the carousel', solid && paint === draw);
     await files([[file, first / info.fps, n / info.fps, 'video']]);
-    say(`${t.name} added on the top track.` + personNote);
+    say(added(t.name, ' on the top track') + personNote);
   } finally { fs.rmSync(folder, { recursive: true, force: true }); cv.width = cv.height = 1; }
 });
 

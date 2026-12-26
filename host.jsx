@@ -94,7 +94,8 @@ function cpFree(track, from, to) {
     return true;
 }
 // Premiere Pro: a track that is free there. "above" also needs every higher track to be free, so the clip shows on top.
-function cpTrack(s, kind, from, to, above, path) {
+function cpTrack(s, kind, from, to, above, path) { return (kind === 'video' ? s.videoTracks : s.audioTracks)[cpTrackNo(s, kind, from, to, above, path)]; }
+function cpTrackNo(s, kind, from, to, above, path) {
     var list = kind === 'video' ? s.videoTracks : s.audioTracks, n = list.numTracks, best = -1, i;
     for (i = n - 1; i >= 0; i--) {
         if (cpFree(list[i], from, to) && !(list[i].isLocked && list[i].isLocked())) best = i;
@@ -102,12 +103,12 @@ function cpTrack(s, kind, from, to, above, path) {
         if (!above && best >= 0) break;
     }
     if (above && best === 0) best = n > 1 ? 1 : -1; // leave V1 for footage
-    if (best >= 0) return list[best];
+    if (best >= 0) return best;
     app.enableQE();
     if (kind === 'video') qe.project.getActiveSequence().addTracks(1, n, 0);
     else qe.project.getActiveSequence().addTracks(0, 0, 1, 1, n);
     if (list.numTracks === n) cpFail('Add an empty ' + kind + ' track, then drag this file onto it: ' + path);
-    return list[list.numTracks - 1];
+    return list.numTracks - 1;
 }
 function cpTime(seconds) {
     var t = new Time();
@@ -231,7 +232,7 @@ function cpBox(comp, d) {
         shape = g.addProperty('ADBE Vector Shape - Rect');
         shape.property('ADBE Vector Rect Size').setValue([w, h]);
         shape.property('ADBE Vector Rect Position').setValue([0, y]);
-        shape.property('ADBE Vector Rect Roundness').setValue(d.box === 'solid' ? z * 0.14 : d.box === 'glass' ? h / 2 : 0);
+        shape.property('ADBE Vector Rect Roundness').setValue(d.box === 'solid' ? z * 0.14 : (d.box === 'glass' ? h / 2 : 0));
     }
     var paint = g.addProperty(line ? 'ADBE Vector Graphic - Stroke' : 'ADBE Vector Graphic - Fill');
     paint.property(line ? 'ADBE Vector Stroke Color' : 'ADBE Vector Fill Color').setValue(cpRgb(d.color).concat([1]));
@@ -449,6 +450,130 @@ function cpFiles(jsonPath) {
 }
 
 // ---------- effects ----------
+// ---------- changing a clip later ----------
+function cpPathOf(clip) { try { return clip.projectItem.getMediaPath() || ''; } catch (e) { return ''; } }
+function cpSame(a, b) { return a.toLowerCase() === b.toLowerCase(); }
+// Files at the playhead, selected clips first, then from the top down: path, and the second where the file begins. want: only this file, wherever it is
+function cpHere(want) {
+    return cpRun(function () {
+        var first = [], rest = [], i, j;
+        function add(path, start, picked, here) {
+            if (!path || (want ? !cpSame(path, want) : !picked && !here)) return;
+            ((want ? here : picked) ? first : rest).push(encodeURIComponent(path) + '\t' + start);
+        }
+        if (CP_AE) {
+            var c = cpComp();
+            for (i = 1; i <= c.numLayers; i++) {
+                var l = c.layer(i);
+                if (l.source instanceof FootageItem && l.source.file) add(l.source.file.fsName, l.startTime, l.selected, l.inPoint <= c.time && l.outPoint > c.time);
+            }
+        } else {
+            var s = cpSeq(), t = s.getPlayerPosition().seconds;
+            for (i = s.videoTracks.numTracks - 1; i >= 0; i--) for (j = 0; j < s.videoTracks[i].clips.numItems; j++) {
+                var k = s.videoTracks[i].clips[j];
+                add(cpPathOf(k), k.start.seconds - k.inPoint.seconds, k.isSelected && k.isSelected(), k.start.seconds <= t + 0.001 && k.end.seconds > t + 0.001);
+            }
+        }
+        return first.concat(rest).join('\n');
+    });
+}
+// A new file takes the place of an old one wherever that is used, so cuts, keyframes and effects stay. was and length: seconds, before and after.
+// Clips that show all of it get the new length, and start later by shift. Returns in how many places it is used.
+function cpSwap(old, path, was, length, shift) {
+    return cpRun(function () {
+        var file = new File(path), uses = [], i, j, u, gone = 'That clip is no longer in the project. Press Stop changing, then add it as a new one.';
+        if (CP_AE) {
+            var c = cpComp(), items = [];
+            for (i = 1; i <= app.project.numItems; i++) { var it = app.project.item(i); if (it instanceof FootageItem && it.file && cpSame(it.file.fsName, old)) items.push(it); }
+            if (!items.length) cpFail(gone);
+            for (i = 1; i <= c.numLayers; i++) { var l = c.layer(i); if (l.source instanceof FootageItem && l.source.file && cpSame(l.source.file.fsName, old)) uses.push({ l: l, full: Math.abs(l.outPoint - l.startTime - was) < 0.02 && Math.abs(l.inPoint - l.startTime) < 0.02 }); }
+            cpUndo('Update clip', function () {
+                for (i = 0; i < items.length; i++) items[i].replace(file);
+                for (i = 0; i < uses.length; i++) {
+                    u = uses[i]; if (!u.full || (!shift && Math.abs(was - length) < 0.01)) continue;
+                    try { u.l.startTime += shift; u.l.outPoint = u.l.startTime + length; } catch (e) {} // a locked layer keeps its length
+                }
+            });
+            return uses.length;
+        }
+        var s = cpSeq(), item = cpFindItem(app.project.rootItem, old);
+        if (!item) cpFail(gone);
+        for (i = 0; i < s.videoTracks.numTracks; i++) for (j = 0; j < s.videoTracks[i].clips.numItems; j++) {
+            var k = s.videoTracks[i].clips[j];
+            if (cpSame(cpPathOf(k), old)) uses.push({ track: s.videoTracks[i], clip: k, full: Math.abs(k.end.seconds - k.start.seconds - was) < 0.02 });
+        }
+        item.changeMediaPath(file.fsName, true);
+        if (cpSame(item.getMediaPath(), old)) cpFail('Premiere Pro kept the old clip. The new one is saved here: ' + file.fsName);
+        item.name = file.fsName.split(/[\\\/]/).pop();
+        cpClear(item);
+        for (i = 0; i < uses.length; i++) {
+            u = uses[i]; if (!u.full || (!shift && Math.abs(was - length) < 0.01)) continue;
+            var from = Math.max(0, u.clip.start.seconds + shift), end = from + length;
+            if (shift) { // only transitions and looks that end on a cut: put back where they now belong
+                u.clip.remove(false, false);
+                (cpFree(u.track, from, end) ? u.track : cpTrack(s, 'video', from, end, true, file.fsName)).overwriteClip(item, cpTime(from));
+                continue;
+            }
+            for (j = 0; j < u.track.clips.numItems; j++) if (u.track.clips[j].start.seconds > from + 0.001) end = Math.min(end, u.track.clips[j].start.seconds); // stops at the next clip
+            u.clip.end = cpTime(end);
+        }
+        return uses.length;
+    });
+}
+// Switches the footage under a cutout off or on: d has the files, start, end and hide. Returns how many clips go on outside that part and were left alone.
+function cpHide(jsonPath) {
+    return cpRun(function () {
+        var d = cpReadJson(jsonPath), left = 0, i, j;
+        function take(path, a, b, set) {
+            for (var n = 0; n < d.files.length; n++) if (path && cpSame(path, d.files[n]) && a < d.end - 0.001 && b > d.start + 0.001) { if (a >= d.start - 0.05 && b <= d.end + 0.05) set(); else left++; return; }
+        }
+        if (CP_AE) cpUndo('Auto cutout', function () {
+            var c = cpComp();
+            for (i = 1; i <= c.numLayers; i++) (function (l) { if (l.hasVideo && l.source instanceof FootageItem && l.source.file) take(l.source.file.fsName, l.inPoint, l.outPoint, function () { l.enabled = !d.hide; }); })(c.layer(i));
+        });
+        else {
+            var list = cpSeq().videoTracks;
+            for (i = 0; i < list.numTracks; i++) for (j = 0; j < list[i].clips.numItems; j++) (function (k) { take(cpPathOf(k), k.start.seconds, k.end.seconds, function () { k.disabled = !!d.hide; }); })(list[i].clips[j]);
+        }
+        return d.hide ? left : 0;
+    });
+}
+
+// ---------- the user's own templates ----------
+// The composition nothing else in the folder uses. A name such as "Final" or "Render" wins, then the longest.
+function cpMainComp(folder) {
+    var best = null, most = -1, i, it, n;
+    for (i = 1; i <= folder.numItems; i++) {
+        it = folder.item(i);
+        if (it instanceof FolderItem) it = cpMainComp(it);
+        if (!(it instanceof CompItem) || it.usedIn.length) continue;
+        n = it.duration + (/final|render|main|output/i.test(it.name) ? 1e6 : 0);
+        if (n > most) { best = it; most = n; }
+    }
+    return best;
+}
+// Premiere Pro: a .mogrt at the playhead, on a free track. After Effects: an .aep, with its main composition on top. Returns its name.
+function cpTemplate(path) {
+    return cpRun(function () {
+        var file = new File(path), name = file.fsName.split(/[\\\/]/).pop();
+        if (CP_AE) {
+            var c = cpComp(), how = new ImportOptions(file), comp;
+            if (!how.canImportAs(ImportAsType.PROJECT)) cpFail('After Effects cannot open ' + name + ' as a project.');
+            cpUndo('Add template', function () {
+                how.importAs = ImportAsType.PROJECT;
+                comp = cpMainComp(app.project.importFile(how));
+                if (!comp) cpFail(name + ' is in the Project panel now, but it has no composition to add.');
+                var l = c.layers.add(comp);
+                l.startTime = c.time; l.moveToBeginning();
+            });
+            return encodeURIComponent(comp.name);
+        }
+        var s = cpSeq(), t = s.getPlayerPosition(), free = function (kind) { return cpTrackNo(s, kind, t.seconds, t.seconds + 10, kind === 'video', file.fsName); }; // its length shows only once it is there, so look for ten free seconds
+        if (!s.importMGT(file.fsName, t.ticks, free('video'), free('audio'))) cpFail('Premiere Pro could not add ' + name + '. It may be made for a newer version of Premiere Pro.');
+        return encodeURIComponent(name);
+    });
+}
+
 // Premiere Pro: the footage clip under a time. The panel's own see-through clips are left out.
 function cpClipAt(s, t) {
     for (var i = s.videoTracks.numTracks - 1; i >= 0; i--) {
@@ -467,7 +592,9 @@ function cpAt() {
     return cpRun(function () {
         if (CP_AE) { var c = cpComp(); return c.time + '\t' + c.duration; }
         var s = cpSeq(), t = s.getPlayerPosition().seconds;
-        return t + '\t' + cpClipAt(s, t).clip.end.seconds;
+        var end = 1e9; // a title may stand where there is no clip
+        try { end = cpClipAt(s, t).clip.end.seconds; } catch (e) {}
+        return t + '\t' + end;
     });
 }
 // data: { name, start, keys: [[seconds from the start, scale, x, y, turn, blur]] }. Returns 1 if blur was added or not needed.
@@ -828,7 +955,7 @@ function cpKind(l) {
     function walk(g) {
         for (var k = 1; k <= g.numProperties; k++) {
             var p = g.property(k), what = /^ADBE Vector Shape - (Rect|Ellipse|Star|Group)$/.exec(p.matchName), is;
-            if (what) { is = what[1] === 'Rect' ? 'rect' : what[1] === 'Ellipse' ? 'circle' : what[1] === 'Star' ? 'path' : path(p.property('ADBE Vector Shape').value); found = found && found !== is ? 'path' : is; }
+            if (what) { is = { Rect: 'rect', Ellipse: 'circle', Star: 'path' }[what[1]] || path(p.property('ADBE Vector Shape').value); found = found && found !== is ? 'path' : is; }
             else if (/^ADBE (Vector Group|Vectors Group)$/.test(p.matchName)) walk(p);
         }
     }

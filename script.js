@@ -17,6 +17,8 @@
     return 1 - row[b.length] / Math.max(a.length, b.length);
   }
   const split = text => text.split(/\s+/).filter(w => /[\p{L}\p{N}]/u.test(w));
+  // Only what is said: no subtitle numbers, times, speaker labels or [notes]
+  const spoken = text => text.replace(/\r/g, '').replace(/^\uFEFF?\d+\s*\n(?=\s*\d+:\d+)/gm, '').replace(/^.*-->.*$/gm, '').replace(/^\s*[[(]?\d{1,2}:\d{2}(:\d{2})?([.,]\d+)?[\])]?\s*/gm, '').replace(/^\s*speaker \w+:\s*/gim, '').replace(/\[[^\]\n]*\]|<[^>\n]*>/g, ' ').trim();
 
   // Which script word is which heard word: the best pairing that keeps both in order
   function pairs(mine, heard) {
@@ -61,7 +63,7 @@
     return { words: root.Captions.tidy(out), matched: link.length, total: mine.length };
   }
 
-  const api = { voiced, fit, pairs, split };
+  const api = { voiced, fit, pairs, split, spoken };
   root.Script = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof window === 'undefined' ? { Captions: require('./captions.js') } : window);

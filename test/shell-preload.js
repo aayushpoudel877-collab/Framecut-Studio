@@ -6,4 +6,4 @@ const ae = require('./fake-ae.js'), strict = () => { const a = ae.open(size); a.
 const h = host === 'PPRO' ? fake.premiere(media, size) : page === 'shapes.html' || page === 'cutout.html' ? strict() : fake.afterEffects(media, size);
 if (out) { h.app.project.path = path.join(out, 'test.prproj'); h.app.project.file = { fsName: path.join(out, 'test.aep') }; }
 window.fakeHost = h;
-window.__adobe_cep__ = { evalScript: (code, done) => setTimeout(() => { let r; try { r = h.run(code); } catch (e) { r = 'EvalScript error. ' + e; } done(r); }, 5), getHostEnvironment: () => JSON.stringify({ appName: host }) };
+window.__adobe_cep__ = { evalScript: (code, done) => setTimeout(() => { let r; try { r = h.run(code); } catch (e) { r = 'EvalScript error. ' + e; } done(r); }, 5), getHostEnvironment: () => JSON.stringify({ appName: host }), requestOpenExtension: id => { h.log.push(['open', id]); } };

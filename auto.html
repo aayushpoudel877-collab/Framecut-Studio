@@ -35,7 +35,7 @@
   <label>Length <select id="length"><option value="10">10 s</option><option value="15" selected>15 s</option><option value="20">20 s</option><option value="30">30 s</option><option value="60">60 s</option><option value="3600" class="talk">Whole talk</option></select></label>
   <label>Shape <select id="shape"><option value="1080x1920">Reel 9:16</option><option value="1080x1350">Post 4:5</option><option value="1920x1080">Wide 16:9</option></select></label>
   <label class="talk">Spoken language <select id="language"><option value="auto">Detect</option><option value="ne">Nepali</option><option value="hi">Hindi</option><option value="en">English</option></select></label>
-  <label class="talk">Accuracy <select id="model"><option value="large-v3-turbo">Best, use for Nepali (1.6 GB, once)</option><option value="medium">Good (1.5 GB, once)</option><option value="small">Fast, English only (0.5 GB, once)</option><option value="none">Do not listen, use my script and the pauses</option></select></label>
+  <label class="talk">Accuracy <select id="model"><option value="large-v3-turbo">Best, for Nepali (1.6 GB)</option><option value="medium">Good (1.5 GB)</option><option value="small">Fast, English only (0.5 GB)</option><option value="none">Fit my script to the voice, no AI</option></select></label>
   <label class="talk">Captions <select id="depth"><option value="">In front</option><option value="key">Key word behind the person</option><option value="all">All words behind the person</option></select></label>
   <button id="again" hidden>Try another cut</button>
   <button id="make" class="main">Make my edit</button>
@@ -53,6 +53,7 @@
 <script src="grade-core.js"></script>
 <script src="media.js"></script>
 <script src="auto-core.js"></script>
+<script src="edit.js"></script>
 <script src="auto.js"></script>
 </body>
 </html>
