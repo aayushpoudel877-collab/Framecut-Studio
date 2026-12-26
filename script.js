@@ -16,7 +16,10 @@
     for (let i = 1; i <= a.length; i++) { const next = [i]; for (let j = 1; j <= b.length; j++) next[j] = Math.min(row[j] + 1, next[j - 1] + 1, row[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)); row = next; }
     return 1 - row[b.length] / Math.max(a.length, b.length);
   }
-  const split = text => text.split(/\s+/).filter(w => /[\p{L}\p{N}]/u.test(w));
+  // An emoji goes with the word it is typed after, or at the start of a line with the word that follows
+  const E = '(?![©®™])\\p{Extended_Pictographic}[\\p{Extended_Pictographic}\\p{Emoji_Modifier}\\u200d\\ufe0f]*', EMOJI = new RegExp(E, 'u'), FIRST = new RegExp(`^[ \\t]*((?:${E}[ \\t]*)+)(?=\\S)`, 'gmu'), ALONE = new RegExp(`\\s+(?=${E}[^\\p{L}\\p{N}\\s]*(\\s|$))`, 'gu');
+  const split = text => text.replace(FIRST, (m, e) => e.replace(/\s/g, '')).replace(ALONE, '').split(/\s+/).filter(w => /[\p{L}\p{N}]/u.test(w));
+  const apart = w => { const m = EMOJI.exec(w.t); return m ? [Object.assign({}, w, { t: w.t.replace(m[0], '') }), { t: m[0], s: (w.s + w.e) / 2, e: w.e }] : [w]; };
   // Only what is said: no subtitle numbers, times, speaker labels or [notes]
   const spoken = text => text.replace(/\r/g, '').replace(/^\uFEFF?\d+\s*\n(?=\s*\d+:\d+)/gm, '').replace(/^.*-->.*$/gm, '').replace(/^\s*[[(]?\d{1,2}:\d{2}(:\d{2})?([.,]\d+)?[\])]?\s*/gm, '').replace(/^\s*speaker \w+:\s*/gim, '').replace(/\[[^\]\n]*\]|<[^>\n]*>/g, ' ').trim();
 
@@ -60,10 +63,10 @@
       if (h >= 0) { out.push({ t: mine[to], s: heard[h].s, e: heard[h].e }); t = heard[h].e; }
       i = to + 1;
     });
-    return { words: root.Captions.tidy(out), matched: link.length, total: mine.length };
+    return { words: root.Captions.tidy(out.flatMap(apart)), matched: link.length, total: mine.length };
   }
 
-  const api = { voiced, fit, pairs, split, spoken };
+  const api = { voiced, fit, pairs, split, spoken, EMOJI };
   root.Script = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof window === 'undefined' ? { Captions: require('./captions.js') } : window);

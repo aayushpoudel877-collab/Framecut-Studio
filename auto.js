@@ -71,7 +71,7 @@ async function text(info, words, preset, y, file, end, depth, shots) {
   personNote = '';
   const person = depth && await tryPerson(() => findPerson([{ n: end, args: (w, h) => ['-f', 'concat', '-safe', '0', '-i', joinList(shots), '-filter_complex', `[0:v]scale=${w}:${h},tpad=stop_mode=clone:stop=-1[p]`] }], info.W, info.H, end));
   if (person) y = behindHeight(person);
-  const st = Object.assign({}, Styles.PRESETS.find(p => p.name === preset), { y }), caps = Captions.group(words, st.layout === 'one' ? 1 : st.max), r = Render.make(caps, st, info.W, info.H);
+  const st = Object.assign({}, Styles.PRESETS.find(p => p.name === preset), { y }), caps = Director.dress(Captions.group(words, st.layout === 'one' ? 1 : st.max)), r = Render.make(caps, st, info.W, info.H);
   const f0 = Math.floor(caps[0].start * FPS), f1 = Math.min(end, Math.ceil(caps[caps.length - 1].end * FPS)); let prev = null;
   const paint = person && drawBehind(r, depth, person, info.W, info.H);
   await writeClip(info, file, f0, f1, (g, f) => { if (paint) return paint(g, f / FPS + 1e-6, f); const ops = r.ops(f / FPS + 1e-6), sig = r.sig(ops); if (sig === prev) return false; r.draw(g, ops); prev = sig; }, 'Adding the text');

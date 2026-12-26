@@ -1,9 +1,15 @@
-"""Speech to timed words. Usage: transcribe.py audio.wav out.json language model"""
+"""Speech to timed words. Usage: transcribe.py audio.wav out.json language model, or transcribe.py get model to only download the model"""
 import json
 import os
 import sys
 
 sys.stdout.reconfigure(encoding="utf-8")
+if sys.argv[1] == "get":  # the installer. The same files as below, but with a progress bar
+    import huggingface_hub
+    from faster_whisper.utils import _MODELS
+
+    huggingface_hub.snapshot_download(_MODELS[sys.argv[2]], allow_patterns=["config.json", "preprocessor_config.json", "model.bin", "tokenizer.json", "vocabulary.*"])
+    sys.exit()
 audio, out, language, model_name = sys.argv[1:5]
 
 print("STATUS Loading the speech model (the first time, it downloads)", flush=True)

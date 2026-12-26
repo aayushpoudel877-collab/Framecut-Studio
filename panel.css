@@ -1,4 +1,4 @@
-:root { --bg: #232323; --raise: #2f2f2f; --well: #1a1a1a; --line: #474747; --text: #ececec; --soft: #b4b4b4; --play: #4aa3ff; --play-ink: #06192e; --bad: #ff9a8f; }
+:root { color-scheme: dark; --bg: #232323; --raise: #2f2f2f; --well: #1a1a1a; --line: #474747; --text: #ececec; --soft: #b4b4b4; --play: #4aa3ff; --play-ink: #06192e; --bad: #ff9a8f; }
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
 html, body { height: 100%; }
@@ -48,6 +48,7 @@ main { flex: 1; min-height: 0; display: flex; }
 #wall button[aria-pressed=true] { border-color: var(--play); }
 #wall canvas { display: block; width: 100%; aspect-ratio: 16 / 10; }
 #wall span { display: block; padding: 4px 8px 6px; }
+#wall .fav span::after { content: ' ★'; color: #ffd166; }
 
 .bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; position: sticky; top: -12px; margin: -12px -14px 6px; padding: 10px 14px; background: var(--bg); z-index: 1; }
 .check { display: flex; gap: 6px; align-items: center; margin-left: auto; }
@@ -99,6 +100,9 @@ input[type=checkbox] { width: 16px; height: 16px; accent-color: var(--play); }
 #clips li { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 2px 0; border-bottom: 1px solid var(--raise); }
 #clips span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #clips button { min-height: 28px; padding: 2px 10px; }
+#clips div { display: flex; flex: none; gap: 4px; align-items: center; }
+#clips label { display: flex; align-items: center; gap: 6px; margin-right: 8px; color: var(--soft); }
+#clips input { width: 60px; min-height: 28px; padding: 2px 6px; font: inherit; color: var(--text); background: var(--raise); border: 1px solid var(--soft); border-radius: 4px; }
 #result { max-width: 100%; max-height: 100%; min-height: 0; }
 #about { margin: 8px 0 0; color: var(--soft); }
 #have { color: var(--soft); }
@@ -119,7 +123,8 @@ input[type=checkbox] { width: 16px; height: 16px; accent-color: var(--play); }
 #fields label { display: grid; gap: 4px; color: var(--soft); }
 #fields input, #fields textarea, .cats input { width: 100%; min-height: 32px; padding: 4px 8px; font: inherit; color: var(--text); background: var(--raise); border: 1px solid var(--soft); border-radius: 4px; }
 #fields textarea { resize: vertical; }
-.cats input { width: 150px; min-height: 28px; margin-left: auto; }
+.cats .tail { display: flex; gap: 4px; margin-left: auto; }
+.cats input { width: 150px; min-height: 28px; }
 
 /* sliders and colours of a look */
 #fields.knobs { grid-template-columns: repeat(auto-fill, minmax(116px, 1fr)); gap: 2px 14px; }

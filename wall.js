@@ -1,4 +1,4 @@
-// Shared by the transitions and effects panels: the tile wall, filters and sounds.
+// Shared by the panels with tiles: the wall, filters, favourites and sounds.
 const SOUNDS = JSON.parse(fs.readFileSync(path.join(HERE, 'sounds', 'sounds.json'), 'utf8'));
 const soundOf = id => SOUNDS.find(s => s.file === id + '.wav' || s.file === id);
 // ---------- sounds you can hear ----------
@@ -10,17 +10,38 @@ function play(s, at) {
   player.play().catch(() => {});
 }
 
+// Favourites and the looks used lately, by name, remembered for each panel
+const listed = k => { try { return JSON.parse(localStorage.getItem(`${k} ${TOOL}`)) || []; } catch (e) { return []; } };
+const enlist = (k, names) => localStorage.setItem(`${k} ${TOOL}`, JSON.stringify(names));
 function filter(box, names, apply) {
-  const find = document.createElement('input'); let now = 'All';
-  Object.assign(find, { type: 'search', placeholder: 'Search' }); find.setAttribute('aria-label', 'Search by name');
-  const show = () => { apply(now); const q = find.value.trim().toLowerCase(); if (q) box.parentNode.querySelectorAll('#wall button, .sound').forEach(e => { e.hidden = e.hidden || !e.textContent.toLowerCase().includes(q); }); };
-  const pick = n => { now = n; [...box.querySelectorAll('button')].forEach(x => x.setAttribute('aria-pressed', x.textContent === n)); show(); };
+  const tiles = box.parentNode.querySelector('#wall'), OWN = tiles ? ['Favourites', 'Recent'] : [], chips = {}; let now = 'All';
+  const button = (text, work) => { const b = document.createElement('button'); b.textContent = text; b.setAttribute('aria-pressed', false); b.onclick = work; return b; };
+  const find = document.createElement('input'); Object.assign(find, { type: 'search', placeholder: 'Search' }); find.setAttribute('aria-label', 'Search by name');
+  const pick = n => {
+    now = n; Object.entries(chips).forEach(([k, b]) => b.setAttribute('aria-pressed', k === n));
+    const own = OWN.includes(n) && listed(n), q = find.value.trim().toLowerCase(); apply(own ? 'All' : n);
+    box.parentNode.querySelectorAll('#wall button, .sound').forEach(e => { const name = e.textContent; if (own && !own.includes(name) || q && !name.toLowerCase().includes(q)) e.hidden = true; e.style.order = n === 'Recent' ? own.indexOf(name) : ''; });
+  };
   find.oninput = () => pick('All'); // a search looks everywhere
-  ['All', ...names].forEach(n => { const b = document.createElement('button'); b.textContent = n; b.setAttribute('aria-pressed', n === 'All'); b.onclick = () => pick(n); box.append(b); });
-  box.append(find);
+  ['All', ...OWN, ...names].forEach(n => box.append(chips[n] = button(n, () => pick(n)))); chips.All.setAttribute('aria-pressed', true);
+  const tail = document.createElement('span'); tail.className = 'tail'; box.append(tail);
+  if (tiles) {
+    const chosen = () => tiles.querySelector('[aria-pressed=true]'), star = button('', () => {
+      const n = chosen().textContent, f = listed('Favourites'); enlist('Favourites', f.includes(n) ? f.filter(x => x !== n) : [...f, n]); mark(); if (now === 'Favourites') pick(f.length === 1 && f[0] === n ? 'All' : now);
+    });
+    const mark = () => {
+      const f = listed('Favourites'), c = chosen(), on = !!c && f.includes(c.textContent); star.disabled = !c; star.textContent = on ? '★' : '☆'; star.setAttribute('aria-pressed', on);
+      [...tiles.children].forEach(b => b.classList.toggle('fav', f.includes(b.textContent))); OWN.forEach(n => { chips[n].hidden = !listed(n).length; });
+    };
+    star.setAttribute('aria-label', 'Favourite'); star.title = 'Keep this one in Favourites'; (document.querySelector('.transport') || tail).append(star);
+    new MutationObserver(mark).observe(tiles, { attributes: true, subtree: true, attributeFilter: ['aria-pressed'] }); mark();
+    document.querySelector('footer').addEventListener('click', e => { const c = chosen(); if (c && e.target.closest('.main')) { enlist('Recent', [c.textContent, ...listed('Recent').filter(x => x !== c.textContent)].slice(0, 12)); mark(); } });
+    const all = button('Play all', () => { parade = parade === null ? performance.now() : null; all.setAttribute('aria-pressed', parade !== null); if (parade === null) wallTiles.forEach(t => t.draw(null)); }); tail.append(all);
+  }
+  tail.append(find);
 }
 // Tiles that move while the pointer or the keyboard is on them. show(i, g, W, H, seconds); seconds is null at rest.
-let hover = null;
+let hover = null, parade = null, tileAt = 0; const wallTiles = []; // parade: when "Play all" was pressed
 function wall(names, show, onPick, [W, H] = [160, 100]) {
   return names.map((name, i) => {
     const b = document.createElement('button'), cv = document.createElement('canvas'), label = document.createElement('span');
@@ -31,7 +52,7 @@ function wall(names, show, onPick, [W, H] = [160, 100]) {
     b.onmouseenter = b.onfocus = () => { hover = { draw, from: performance.now() }; };
     b.onmouseleave = b.onblur = () => { if (hover && hover.draw === draw) { hover = null; draw(null); } };
     b.onclick = () => onPick(i);
-    $('wall').append(b);
+    $('wall').append(b); wallTiles.push({ b, draw });
     return b;
   });
 }
@@ -42,7 +63,12 @@ function knobs(box, set, colours, names, colourNames) {
   Object.keys(set).forEach(k => { const [name, lo, hi] = names[k], n = document.createElement('input'); Object.assign(n, { type: 'range', min: lo, max: hi, value: set[k] }); add(name, n, v => { set[k] = +v; }); });
   Object.keys(colours).forEach(k => { const n = document.createElement('input'); Object.assign(n, { type: 'color', value: colours[k] }); add(colourNames[k], n, v => { colours[k] = v; }); });
 }
-const animateHover = ms => { if (hover) hover.draw((ms - hover.from) / 1000); };
+const animateHover = ms => {
+  if (hover) hover.draw((ms - hover.from) / 1000);
+  if (parade === null || locked) return;
+  const seen = wallTiles.filter(({ b }) => { const r = b.getBoundingClientRect(); return r.height && r.bottom > 0 && r.top < innerHeight; }), stop = performance.now() + 10; // as many as fit in one frame, in turn
+  for (let k = 0; k < seen.length && performance.now() < stop; k++) seen[tileAt++ % seen.length].draw((ms - parade) / 1000);
+};
 function soundMenu() {
   $('sound').add(new Option('None', ''));
   SOUNDS.forEach(s => $('sound').add(new Option(s.name, s.file)));

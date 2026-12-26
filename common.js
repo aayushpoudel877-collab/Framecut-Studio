@@ -11,7 +11,9 @@ let tools = { ffmpeg: 'ffmpeg', uv: 'uv' };
 try { tools = Object.assign(tools, JSON.parse(fs.readFileSync(path.join(HERE, 'config.json'), 'utf8').replace(/^\uFEFF/, ''))); } catch (e) { /* not installed by the installer: use PATH */ }
 
 // ---------- talking to the app ----------
+let lastCall = '', fault = null; // for "Copy details"
 function host(call) {
+  lastCall = call.slice(0, 300);
   return new Promise((ok, no) => window.__adobe_cep__.evalScript(call, r => {
     r = String(r);
     if (r.startsWith('OK\n')) ok(r.slice(3));
@@ -60,7 +62,16 @@ function say(text, part, bad) {
   bar.hidden = part === undefined;
   if (part === null) bar.removeAttribute('value'); else if (part !== undefined) bar.value = part;
   $('cancel').textContent = part === undefined ? 'Close' : 'Cancel';
+  details.hidden = !bad; details.textContent = 'Copy details'; if (bad && (!fault || fault.message !== text)) fault = new Error(text);
 }
+// What went wrong, to paste where you ask for help. It is only copied, never sent, and your user folder is written as ~.
+const details = document.createElement('button'); details.hidden = true; $('cancel').before(details);
+details.onclick = () => {
+  const a = JSON.parse(window.__adobe_cep__.getHostEnvironment()), version = /ExtensionBundleVersion="([^"]+)/.exec(fs.readFileSync(path.join(HERE, 'CSXS', 'manifest.xml'), 'utf8'))[1], t = document.createElement('textarea'), home = os.homedir();
+  t.value = [`Caption Panel ${version}, ${TOOLS[TOOL]}`, `${a.appName} ${a.appVersion || ''}, Windows ${os.release()}`, fault.message, `Last call: ${lastCall}`, fault.stack].join('\n').replace(/file:\/\/\/|%20/g, m => m === '%20' ? ' ' : '');
+  [home, home.replace(/\\/g, '/'), home.replace(/\\/g, '\\\\')].forEach(h => { t.value = t.value.split(h).join('~'); });
+  document.body.append(t); t.select(); document.execCommand('copy'); t.remove(); details.textContent = 'Copied'; details.focus();
+};
 // When the graphics program is restarted, everything drawn so far is lost and later frames come out empty, without an error. card says when that happens.
 const card = document.createElement('canvas').getContext('webgl'); let resets = 0;
 if (card) { card.canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); resets++; }); }
@@ -74,7 +85,7 @@ async function busy(work) {
   buttons.forEach(b => { b.disabled = true; });
   for (let again = 2; again--;) {
     try { await work(); break; } catch (e) {
-      if (!e.reset || !again || stopped) { say(e.message, undefined, e.message !== 'Cancelled.'); break; }
+      if (!e.reset || !again || stopped) { fault = e; say(e.message, undefined, e.message !== 'Cancelled.'); break; }
       say('The graphics card was reset. Starting again', null); for (let i = 0; i < 100 && !stopped && (i < 20 || card.isContextLost()); i++) await new Promise(ok => setTimeout(ok, 200));
       await new Promise(ok => setTimeout(ok, 500));
     }
@@ -88,7 +99,7 @@ $('cancel').onclick = () => $('cancel').textContent === 'Close' ? say('') : stop
 async function hear(wav) {
   const json = path.join(TMP, 'words.json');
   if ($('model').value === 'none') { // no speech AI: a plain synthesiser reads the script, and the two recordings are lined up by their sound
-    const list = Script.split(Script.spoken($('script').value)), said = path.join(TMP, 'script.json'); if (!list.length) return { words: [] };
+    const list = Script.split(Script.spoken($('script').value)).map(w => w.replace(Script.EMOJI, '')), said = path.join(TMP, 'script.json'); if (!list.length) return { words: [] };
     say('Putting your script on the voice', null); fs.writeFileSync(said, JSON.stringify(list));
     try { await run(tools.uv, ['run', '-q', '--no-project', '--python', '3.11', '--with', 'espeakng-loader==0.2.4', '--with', 'numpy', 'python', path.join(HERE, 'align.py'), wav, said, json]); } catch (e) { if (stopped) throw e; return { words: [] }; } // the pauses are still there to go by
     return JSON.parse(fs.readFileSync(json, 'utf8'));
@@ -208,5 +219,5 @@ if ($('language')) { // every language Whisper knows, after the usual four
     b.onclick = () => { if (here) return; if (cep.requestOpenExtension) cep.requestOpenExtension('com.captionpanel.' + id, ''); else if (!locked) location.href = page; }; // opens beside this one, so nothing here is lost
   });
   document.body.prepend(nav);
-  const on = nav.querySelector('[aria-current]'); if (on) nav.scrollLeft = on.offsetLeft - 60; // in view in a narrow panel too
+  const on = nav.querySelector('[aria-current]'), show = () => { if (on) nav.scrollLeft = on.offsetLeft - 60; }; show(); addEventListener('resize', show); // in view in a narrow panel too
 }

@@ -639,6 +639,58 @@ function cpBuiltIn(jsonPath) {
     });
 }
 
+// ---------- text animation (After Effects) ----------
+// data: { name, tag, start, by, parts, random, loop, shake }, worked out in text-moves.js. Returns the layers it was put on, and whether it went word by word instead.
+function cpLetters(jsonPath) {
+    return cpRun(function () {
+        var d = cpReadJson(jsonPath), c = cpComp(), list = [], names = [], words = '', i, l;
+        for (i = 0; i < c.selectedLayers.length; i++) if (cpIsText(c.selectedLayers[i])) list.push(c.selectedLayers[i]);
+        if (!c.selectedLayers.length) for (i = 1; i <= c.numLayers && !list.length; i++) { l = c.layer(i); if (cpIsText(l) && l.enabled && !l.locked && l.inPoint <= d.start && l.outPoint > d.start) list.push(l); }
+        if (!list.length) cpFail('Select a text layer first, or put the playhead where one is on screen.');
+        cpUndo('Animate text', function () { for (i = 0; i < list.length; i++) { if (cpLetter(list[i], d)) words = '1'; names.push(encodeURIComponent(list[i].name)); } });
+        return words + '\t' + names.join('\t');
+    });
+}
+// Each part of the pattern is one animator with its own selector, so all of it can be changed by hand afterwards
+function cpLetter(l, d) {
+    var T = l.property('ADBE Text Properties'), all = T.property('ADBE Text Animators'), doc = T.property('ADBE Text Document').value, em = doc.fontSize, by = d.by, i, k, v, n;
+    var joined = by === 2 && /[\u0900-\u097F]/.test(doc.text); if (joined) by = 3; // joined Nepali letters come apart when each one moves alone
+    for (i = all.numProperties; i > 0; i--) { n = all.property(i).name; if (d.parts.length ? n.indexOf('[' + d.tag + '] ') === 0 : /^\[(in|out|moves)\] /.test(n)) all.property(i).remove(); }
+    var turns = false;
+    for (i = 0; i < d.parts.length; i++) {
+        var q = d.parts[i], s = q.set, a = all.addProperty('ADBE Text Animator');
+        a.name = '[' + d.tag + '] ' + d.name + (d.parts.length > 1 ? ' ' + (i + 1) : '');
+        var to = a.property('ADBE Text Animator Properties'), put = function (name, value) { to.addProperty('ADBE Text ' + name).setValue(value); };
+        if (s.o !== undefined) put('Opacity', s.o * 100);
+        if (s.x !== undefined || s.y !== undefined) put('Position 3D', [(s.x || 0) * em, (s.y || 0) * em, 0]);
+        if (s.sx !== undefined || s.sy !== undefined) { put('Scale 3D', [s.sx === undefined ? 100 : s.sx * 100, s.sy === undefined ? 100 : s.sy * 100, 100]); turns = true; }
+        if (s.r !== undefined) { put('Rotation', s.r); turns = true; }
+        if (s.skew !== undefined) put('Skew', s.skew);
+        if (s.blur !== undefined) put('Blur', [s.blur * em, s.blur * em]);
+        if (s.track !== undefined) put('Tracking Amount', s.track);
+        if (s.code !== undefined) put('Character Offset', Math.round(s.code));
+        if (s.fill !== undefined) put('Fill Color', cpRgb(s.fill).concat(1));
+        var g = a.property('ADBE Text Selectors'), kind = d.shake ? 'ADBE Text Wiggly Selector' : 'ADBE Text Selector', r = g.numProperties ? g.property(1) : g.addProperty(kind);
+        if (d.shake) { r.property('ADBE Text Range Type2').setValue(by); r.property('ADBE Text Temporal Freq').setValue(6); r.property('ADBE Text Character Correlation').setValue(0); continue; }
+        var more = r.property('ADBE Text Range Advanced'), off = r.property('ADBE Text Percent Offset');
+        more.property('ADBE Text Range Type2').setValue(by);
+        more.property('ADBE Text Range Shape').setValue(q.shape);
+        more.property('ADBE Text Levels Max Ease').setValue(q.high);
+        more.property('ADBE Text Levels Min Ease').setValue(q.low);
+        if (d.random) { more.property('ADBE Text Randomize Order').setValue(1); more.property('ADBE Text Random Seed').setValue(7); } // the same order in every part
+        r.property('ADBE Text Percent End').setValue(q.wide * 100);
+        off.setValueAtTime(d.start, q.from * 100);
+        off.setValueAtTime(d.start + q.end, 100);
+        if (d.loop) off.expression = 'loopOut("cycle")';
+    }
+    if (turns) { // around the middle of each letter, word or line
+        var o = T.property('ADBE Text More Options'), align = o.property('ADBE Text Anchor Point Align');
+        o.property('ADBE Text Anchor Point Option').setValue(by - 1);
+        if (!align.numKeys) align.setValue([0, -50]);
+    }
+    return joined;
+}
+
 // ---------- colour grading ----------
 // Line 1: playhead, clips that cannot be graded. Then one line per clip, top one first: id, file, start, end, source start
 function cpFootage() {

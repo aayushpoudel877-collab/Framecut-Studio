@@ -20,6 +20,18 @@ const PARTS = Object.fromEntries([
 const DASHES = ['ADBE Vector Stroke Dash 1', 'ADBE Vector Stroke Gap 1', 'ADBE Vector Stroke Offset'];
 // Effects: one letter per setting. s number, p point, c colour, l layer, "." something else
 const FX = { 'ADBE Gaussian Blur 2': 'sss', 'ADBE Geometry2': 'ppssssssssss', 'ADBE Tint': 'ccs', 'ADBE Tritone': 'cccs', 'ADBE Mosaic': 'sss', 'ADBE Invert': 'ss', 'ADBE Exposure2': '..sss................s', 'ADBE Brightness & Contrast 2': 'sss', 'ADBE Color Balance (HLS)': 'sss', 'ADBE Posterize': 's', 'ADBE Find Edges': 'ss', 'ADBE Noise2': 'sss', 'ADBE Solid Composite': 'scss', 'ADBE Ramp': 'pcpcsss', 'ADBE 4ColorGradient': 'pcpcpcpcss..ss', 'ADBE Displacement Map': 'lsssssss', 'ADBE Turbulent Displace': 'ssspss...s.sss', 'ADBE Wave Warp': 'ssssssss', 'ADBE Roughen Edges': 'sssssspssc...s', 'ADBE Venetian Blinds': 'ssss', 'ADBE Tile': 'psssssss', 'ADBE Shift Channels': 'ssss', 'CC Light Sweep': 'psssssscs', 'ADBE Slider Control': 's', 'ADBE Color Control': 'c', 'ADBE Checkbox Control': 's' };
+// What can be added to a text layer, by the list it goes in, and the range each setting allows
+const N = (...rows) => rows.map(([m, short, first]) => ['ADBE Text ' + m, short, first]);
+const TEXT = {
+  'ADBE Text Animators': { Animator: N(['Selectors', 'selector', LIST], ['Animator Properties', 'property', LIST]) },
+  'ADBE Text Selectors': {
+    Selector: N(['Percent Start', 'start', 0], ['Percent End', 'end', 100], ['Percent Offset', 'offset', 0], ['Range Advanced', 'advanced', N(['Range Units', 'units', 1], ['Range Type2', 'basedOn', 1], ['Selector Mode', 'mode', 1], ['Selector Max Amount', 'amount', 100], ['Range Shape', 'shape', 1], ['Selector Smoothness', 'smoothness', 100], ['Levels Max Ease', 'easeHigh', 0], ['Levels Min Ease', 'easeLow', 0], ['Randomize Order', 'randomizeOrder', 0], ['Random Seed', 'randomSeed', 0])]),
+    'Wiggly Selector': N(['Selector Mode', 'mode', 3], ['Wiggly Max Amount', 'maxAmount', 100], ['Wiggly Min Amount', 'minAmount', -100], ['Range Type2', 'basedOn', 1], ['Temporal Freq', 'wigglesSecond', 2], ['Character Correlation', 'correlation', 50]),
+  },
+  'ADBE Text Animator Properties': { Opacity: 100, 'Position 3D': [0, 0, 0], 'Scale 3D': [100, 100, 100], Rotation: 0, Skew: 0, Blur: [0, 0], 'Tracking Amount': 0, 'Character Offset': 0, 'Fill Color': [1, 0, 0, 1] },
+};
+const LIMIT = { 'Percent Start': [0, 100], 'Percent End': [0, 100], 'Percent Offset': [-100, 100], 'Levels Max Ease': [-100, 100], 'Levels Min Ease': [-100, 100], 'Range Type2': [1, 4], 'Range Shape': [1, 6], 'Anchor Point Option': [1, 4], 'Random Seed': [0, 10000], Opacity: [0, 100] };
+const along = (keys, t) => { const k = keys.findIndex(x => x[0] >= t); if (!k) return keys[0][1]; if (k < 0) return keys[keys.length - 1][1]; const [[a, v], [b, w]] = [keys[k - 1], keys[k]], q = (t - a) / (b - a); return Array.isArray(v) ? v.map((x, i) => x + (w[i] - x) * q) : v + (w - v) * q; };
 const USED = new Set(), REFUSED = []; // expressions with an error, which host.jsx takes off again
 const FIRST = { s: 0, p: [0, 0], c: [1, 0, 0, 1], l: null };
 const copy = v => v && typeof v === 'object' && !(v instanceof Layer) ? JSON.parse(JSON.stringify(v)) : v;
@@ -32,7 +44,7 @@ class Node {
   }
   clone(layer, up) { const n = Object.assign(Object.create(Node.prototype), this, { layer, up, value: copy(this.value) }); if (this.kids) n.kids = this.kids.map(k => k.clone(layer, n)); return n; }
   plain() { return this.kids ? [this.match, this.name, this.kids.map(k => k.plain())] : [this.match, this.value instanceof Layer ? this.value.name : this.value, this.expr || '', this.mode]; }
-  at(t) { return this.expr ? work(this, t) : this.value; }
+  at(t) { return this.expr ? work(this, t) : this.keyed ? along(this.keyed, t) : this.value; }
 }
 // What a script holds: goes stale when the list it is in changes, as in After Effects
 class Ref {
@@ -45,6 +57,7 @@ class Ref {
     const n = this.n; if (!n.list) throw new Error('Cannot add to ' + n.match);
     let kid;
     if (n.match === 'ADBE Effect Parade') { if (!FX[m]) throw new Error('No effect ' + m); kid = new Node(n.layer, n, m, m, [...FX[m]].map((c, i) => [`${m}-${String(i + 1).padStart(4, '0')}`, '', FIRST[c]])); kid.kids.forEach((k, i) => { k.kind = FX[m][i]; }); }
+    else if (TEXT[n.match]) { const short = m.replace('ADBE Text ', ''), first = TEXT[n.match][short]; if (first === undefined || short === m) throw new Error('Cannot add ' + m + ' to ' + n.match); kid = new Node(n.layer, n, m, short + ' ' + (n.kids.length + 1), first); }
     else if (n.match === 'ADBE Vector Stroke Dashes') { if (!DASHES.includes(m)) throw new Error('No ' + m); kid = new Node(n.layer, n, m, m, m === DASHES[2] ? 0 : 10); }
     else { if (!PARTS[m] || !/^ADBE (Root Vectors|Vectors) Group$/.test(n.match)) throw new Error('Cannot add ' + m + ' to ' + n.match); kid = new Node(n.layer, n, m, PARTS[m][0] + ' ' + (n.kids.filter(k => k.match === m).length + 1), PARTS[m][1]); }
     n.kids.push(kid); n.gen++; return new Ref(kid);
@@ -56,18 +69,20 @@ class Ref {
   valueAtTime(t) { return copy(this.n.at(t)); }
   setValue(v) {
     const n = this.n, was = n.value, bad = () => { throw new Error(`Bad value for ${n.match}: ${JSON.stringify(v)}`); }, num = x => typeof x === 'number' && isFinite(x);
+    const span = LIMIT[n.match.replace('ADBE Text ', '')]; if (n.keyed || span && !(v >= span[0] && v <= span[1])) bad();
     if (n.kids || n.kind === '.' || n.separate) bad();
     if (n.kind === 'l') { if (!Number.isInteger(v) || !(v = n.layer.comp.list[v - 1])) bad(); } else if (Array.isArray(was)) { if (!Array.isArray(v) || !v.every(num) || (was.length === 4 ? v.length < 3 : v.length < 2) || v.length > 4) bad(); if (was.length === 3 && v.length === 2) v = [v[0], v[1], was[2]]; } else if (typeof was === 'number') { if (!num(v)) bad(); } else if (was && was.vertices) { if (!v.vertices) bad(); }
     n.value = copy(v);
   }
   get canSetExpression() { return !this.n.kids; } get expression() { return this.n.expr || ''; } get expressionError() { return this.n.wrong || ''; }
   set expression(s) { const n = this.n; if (n.kids) throw new Error('No expressions on ' + n.match); n.expr = s; n.wrong = ''; if (s) USED.add(s); if (s) try { work(n, n.layer.comp.time); work(n, 0); } catch (e) { n.wrong = e.message; REFUSED.push(e.message + ' in ' + s); } }
-  get numKeys() { return this.n.keys || 0; } removeKey() { this.n.keys--; }
+  get numKeys() { return this.n.keyed ? this.n.keyed.length : this.n.keys || 0; } removeKey() { this.n.keys--; }
+  setValueAtTime(t, v) { const n = this.n, had = n.keyed || [], still = n.value; n.keyed = null; this.setValue(v); n.keyed = had.filter(k => k[0] !== t).concat([[t, n.value]]).sort((a, b) => a[0] - b[0]); n.value = still; }
 }
 const vec = (a, b) => Math.hypot(a[0] - (b ? b[0] : 0), a[1] - (b ? b[1] : 0));
 // The value of an expression, which must be the same kind of thing as the value it replaces
 function work(n, t) {
-  const l = n.layer, c = l.comp, env = { time: t, thisComp: compOf(c, t), thisLayer: layerOf(l, t), comp: name => { const hit = c.project.list.filter(i => i instanceof CompItem && i.name === name); if (!hit.length) throw new Error('No composition ' + name); return compOf(hit[0], t); }, parent: l._parent && layerOf(l._parent, t), effect: name => layerOf(l, t).effect(name), value: n.value, length: vec, radiansToDegrees: r => r * 180 / Math.PI, degreesToRadians: d => d * Math.PI / 180, createPath: (v, i, o, closed) => path(v, i && i.length ? i : null, o && o.length ? o : null, closed), Math, width: 1, height: 1, speed: 0, index: l.index, window: undefined, document: undefined, require: undefined, module: undefined };
+  const l = n.layer, c = l.comp, env = { time: t, thisComp: compOf(c, t), thisLayer: layerOf(l, t), comp: name => { const hit = c.project.list.filter(i => i instanceof CompItem && i.name === name); if (!hit.length) throw new Error('No composition ' + name); return compOf(hit[0], t); }, parent: l._parent && layerOf(l._parent, t), effect: name => layerOf(l, t).effect(name), value: n.keyed ? along(n.keyed, t) : n.value, loopOut: kind => { const k = n.keyed, a = k && k[0][0], b = k && k[k.length - 1][0]; if (kind !== 'cycle' || !k || k.length < 2) throw new Error('Nothing to loop'); return along(k, t > b ? a + (t - a) % (b - a) : t); }, length: vec, radiansToDegrees: r => r * 180 / Math.PI, degreesToRadians: d => d * Math.PI / 180, createPath: (v, i, o, closed) => path(v, i && i.length ? i : null, o && o.length ? o : null, closed), Math, width: 1, height: 1, speed: 0, index: l.index, window: undefined, document: undefined, require: undefined, module: undefined };
   const out = new Function('E', 's', 'with (E) { return eval(s); }')(env, n.expr), was = n.value, num = x => typeof x === 'number' && isFinite(x);
   if (Array.isArray(was) ? !(Array.isArray(out) && out.length >= 2 && out.every(num)) : typeof was === 'number' ? !num(out) : was && was.vertices ? !(out && out.vertices) : out === undefined) throw new Error(`Expression on ${n.match} gave ${JSON.stringify(out)}: ${n.expr}`);
   return was && was.text !== undefined ? Object.assign({}, was, { text: out.text === undefined ? String(out) : out.text }) : out;
@@ -93,7 +108,7 @@ class Layer {
     if (this.source) this.tr('ADBE Anchor Point').value = [this.width / 2, this.height / 2, 0];
     add('ADBE Effect Parade', LIST); add('ADBE Mask Parade', LIST);
     if (o.shape) add('ADBE Root Vectors Group', LIST);
-    if (o.words) { add('ADBE Text Properties', [['ADBE Text Document', 'sourceText', 0]]).kids[0].value = { text: o.words, fontSize: 120, fillColor: [1, 1, 1], strokeColor: [0, 0, 0], strokeWidth: 0, applyFill: true, applyStroke: false }; }
+    if (o.words) { add('ADBE Text Properties', N(['Document', 'sourceText', 0], ['More Options', 'moreOption', N(['Anchor Point Option', 'anchorPointGrouping', 1], ['Anchor Point Align', 'groupingAlignment', [0, 0]])], ['Animators', 'animator', LIST])).kids[0].value = { text: o.words, fontSize: 120, fillColor: [1, 1, 1], strokeColor: [0, 0, 0], strokeWidth: 0, applyFill: true, applyStroke: false }; }
   }
   get startTime() { return this._start; } set startTime(v) { if (this.placed) { this.inPoint += v - this._start; this.outPoint += v - this._start; } this._start = v; } // moving a layer moves both its ends
   group(m) { return this.groups.find(g => g.match === m); } tr(m) { return this.group('ADBE Transform Group').kids.find(k => k.match === m); }

@@ -108,7 +108,7 @@ async function prepare() {
   for (let i = 0; i < clips.length; i++) await study(clips[i], clips.length > 1 ? `Watching clip ${i + 1} of ${clips.length}` : 'Watching your video');
   if (!clips.some(c => c.sound)) throw new Error('This video has no sound, so the transcript cannot be put on it.');
   if ($('behind').checked) for (const c of clips) if (!c.looked) await findBody(c);
-  words = (await readWords()).map((w, id) => Object.assign({}, w, { id }));
+  words = (await readWords()).filter(w => w.t.replace(Script.EMOJI, '')).map((w, id) => Object.assign({}, w, { id }));
 }
 function arrange() { // shots, phrases and graphics for the chosen style
   const L = look, t = { kind: 'Talking', calm: true, cuts: L.cuts, zoom: L.zoom.map(z => z * 1.008), // a thin black line at the edge of some videos stays outside

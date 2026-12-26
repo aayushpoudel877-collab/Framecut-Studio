@@ -22,6 +22,7 @@
 
   const scratch = document.createElement('canvas').getContext('2d');
   function setFont(ctx, id, size, text) {
+    if (id === 'emoji') { ctx.font = `${size}px "Segoe UI Emoji", "Apple Color Emoji", sans-serif`; ctx.letterSpacing = '0px'; return id; }
     const f = isDev(text) ? FONTS[id].dev : id;
     ctx.font = `${size}px ${css(f)}, ${css(FONTS[id].dev)}, sans-serif`;
     ctx.letterSpacing = TIGHT.has(f) && !isDev(text) ? `${-0.035 * size}px` : '0px';
@@ -105,7 +106,13 @@
       left = Math.min(left, x); right = Math.max(right, x + r.w);
     });
     const units = rows.reduce((a, r) => a.concat(r.units), []).sort((a, b) => a.i - b.i);
-    return { units, box: { x: left, y: top, w: right - left, h }, cx: W / 2, cy: top + h / 2 };
+    let emoji = null;
+    if (cap.emoji) { // over the key word, or under the caption when that is chosen or there is no room above
+      const size = big * (sameSize ? 0.95 : 0.7), m = measure(cap.emoji.t, 'emoji', size), on = units.find(n => n.role === 'key'), room = size * (st.layout === 'bubble' ? 0.42 : boxed ? 0.3 : 0.2), over = top - room - m.desc;
+      const y = st.emoji !== 'below' && over - m.asc > H * 0.02 ? over : top + h + room + m.asc;
+      emoji = Object.assign({ text: cap.emoji.t, font: 'emoji', size, start: cap.emoji.s, x: clamp(on ? on.x : W / 2, W * 0.05 + m.w / 2, W * 0.95 - m.w / 2), y: Math.min(y, H * 0.98 - m.desc) }, m);
+    }
+    return { units, emoji, box: { x: left, y: top, w: right - left, h }, cx: W / 2, cy: top + h / 2 };
   }
 
   // ---------- drawing one word (or letter) once, then reusing the picture ----------
@@ -260,6 +267,7 @@
     const sideLight = st.light === 'outline' ? 'outline' : st.light === 'flat' && st.layout === 'bubble' ? 'flat' : 'shadow';
     const sidePaint = { fill: [st.other, st.other], light: sideLight, glow: st.light === sideLight ? st.glow : undefined };
     [keyPaint, sidePaint].forEach(p => { p.id = p.fill.join() + p.light + (p.depth || '') + (p.glow || ''); });
+    const emojiPaint = { fill: ['#ffffff', '#ffffff'], light: 'shadow', id: 'emoji' };
     const get = i => { if (!layouts.has(i)) layouts.set(i, layout(caps[i], st, W, H)); return layouts.get(i); };
     const activeUnit = (L, t) => { let k = 0; L.units.forEach((n, j) => { if (t >= n.start) k = j; }); return k; };
 
@@ -311,6 +319,7 @@
           push(n.text, n.x, m);
         }
       });
+      if (L.emoji) { const n = L.emoji, m = move('pop', t, Math.max(n.start, cap.start), cap.end, n.size); if (m.a > 0.004) list.push(Object.assign({}, n, { paint: emojiPaint, mid: (n.asc - n.desc) / 2 }, m)); }
       list.forEach(o => { o.L = L; });
       return list;
     }

@@ -7,6 +7,7 @@ const save = () => { if (!change) localStorage.setItem('captions', JSON.stringif
 const SAMPLE = [['make', 0, 0.25], ['your', 0.25, 0.45], ['captions', 0.45, 1], ['pop', 1, 1.6]].map(([t, s, e]) => ({ t, s, e }));
 const style = () => Object.assign({}, PRESETS[state.preset], { y: state.y }, state.over);
 const shown = w => state.roman ? Object.assign({}, w, { t: Captions.roman(w.t) }) : w;
+const dressed = list => Director.dress(list, !!style().emoji, w => state.words.length ? state.words[w.i].t : w.t); // with their emoji
 let caps = [], renderer = null, at = 0, focusWord = -1;
 
 // ---------- listen ----------
@@ -62,7 +63,7 @@ function rebuild() {
   at = Math.min(at, caps.length - 1);
   const W = i ? i.W : 1080, H = i ? i.H : 1920, k = 540 / Math.min(W, H);
   $('preview').width = Math.round(W * k); $('preview').height = Math.round(H * k);
-  renderer = Render.make(caps, st, $('preview').width, $('preview').height);
+  renderer = Render.make(dressed(caps), st, $('preview').width, $('preview').height);
   clock = 0;
   const key = st.fill[1] === '#111111' ? st.boxColor : st.fill[1], n = parseInt(key.slice(1), 16);
   $('list').style.setProperty('--key', key);
@@ -108,7 +109,7 @@ function paint(now) {
     if (still) { const k = Math.max(cv.width / still.width, cv.height / still.height); g.drawImage(still, (cv.width - still.width * k) / 2, (cv.height - still.height * k) / 2, still.width * k, still.height * k); }
     g.drawImage(layer, 0, 0);
   }
-  if (hover) hover.show(((now - hover.from) / 1000) % 2.2);
+  animateHover(now);
   requestAnimationFrame(paint);
 }
 function go(i) {
@@ -133,44 +134,21 @@ TABS.forEach((n, i) => {
 });
 
 // ---------- styles ----------
-let hover = null;
 function buildWall() {
-  const cats = ['All', ...new Set(PRESETS.map(p => p.cat))];
-  cats.forEach(c => {
-    const b = document.createElement('button');
-    b.textContent = c; b.setAttribute('aria-pressed', c === 'All');
-    b.onclick = () => {
-      [...$('cats').children].forEach(x => x.setAttribute('aria-pressed', x === b));
-      [...$('wall').children].forEach((x, i) => { x.hidden = c !== 'All' && PRESETS[i].cat !== c; });
-    };
-    $('cats').append(b);
-  });
-  PRESETS.forEach((p, i) => {
-    const b = document.createElement('button'), cv = document.createElement('canvas'), name = document.createElement('span');
-    cv.width = 320; cv.height = 200; name.textContent = p.name;
-    b.append(cv, name);
-    b.setAttribute('aria-pressed', i === state.preset);
-    const W = 320, H = 200, sampleCaps = Captions.group(SAMPLE, p.max);
-    sampleCaps[sampleCaps.length - 1].end = 2.1;
-    const r = Render.make(sampleCaps, Object.assign({}, p, { y: 0.5, size: p.size * (p.layout === 'poster' ? 0.8 : 1.1) }), W, H);
-    const off = document.createElement('canvas'); off.width = W; off.height = H;
-    const g = cv.getContext('2d'), tint = p.fill[1] === '#111111' || p.fill[1] === '#ffffff' ? p.boxColor === '#ffffff' ? '#8a93a3' : p.boxColor : p.fill[1];
-    const show = t => {
-      g.globalAlpha = 1; g.fillStyle = '#17181a'; g.fillRect(0, 0, W, H);
-      g.globalAlpha = 0.2; g.fillStyle = tint; g.fillRect(0, 0, W, H); g.globalAlpha = 1;
-      r.draw(off.getContext('2d'), r.ops(t)); g.drawImage(off, 0, 0);
-    };
-    const rest = p.max === 1 ? 0.8 : p.max === 3 ? 0.9 : 1.7;
-    show(rest);
-    b.onmouseenter = b.onfocus = () => { if (hover) hover.stop(); hover = { from: performance.now(), show, stop: () => show(rest) }; };
-    b.onmouseleave = b.onblur = () => { if (hover && hover.show === show) { hover.stop(); hover = null; } };
-    b.onclick = () => {
-      state.preset = i; state.over = {};
-      [...$('wall').children].forEach((x, k) => x.setAttribute('aria-pressed', k === i));
-      rebuild(); drawAdjust(); drawList();
-    };
-    $('wall').append(b);
-  });
+  const W = 320, H = 200, off = document.createElement('canvas'); off.width = W; off.height = H;
+  const looks = PRESETS.map(p => { const c = Captions.group(SAMPLE, p.max); c[c.length - 1].end = 2.1; return Render.make(c, Object.assign({}, p, { y: 0.5, size: p.size * (p.layout === 'poster' ? 0.8 : 1.1) }), W, H); });
+  const tiles = wall(PRESETS.map(p => p.name), (i, g, w, h, sec) => {
+    const p = PRESETS[i], r = looks[i], tint = p.fill[1] === '#111111' || p.fill[1] === '#ffffff' ? p.boxColor === '#ffffff' ? '#8a93a3' : p.boxColor : p.fill[1];
+    g.globalAlpha = 1; g.fillStyle = '#17181a'; g.fillRect(0, 0, W, H);
+    g.globalAlpha = 0.2; g.fillStyle = tint; g.fillRect(0, 0, W, H); g.globalAlpha = 1;
+    r.draw(off.getContext('2d'), r.ops(sec === null ? p.max === 1 ? 0.8 : p.max === 3 ? 0.9 : 1.7 : sec % 2.2)); g.drawImage(off, 0, 0);
+  }, i => {
+    state.preset = i; state.over = {};
+    tiles.forEach((x, k) => x.setAttribute('aria-pressed', k === i));
+    rebuild(); drawAdjust(); drawList();
+  }, [W, H]);
+  tiles.forEach((b, i) => b.setAttribute('aria-pressed', i === state.preset));
+  filter($('cats'), new Set(PRESETS.map(p => p.cat)), n => tiles.forEach((b, i) => { b.hidden = n !== 'All' && PRESETS[i].cat !== n; }));
 }
 
 // ---------- words ----------
@@ -265,6 +243,7 @@ function drawAdjust() {
   pick('Key word font', 'font', fonts);
   pick('Other words font', 'side', fonts);
   pick('Depth', 'behind', { '': 'In front of everything', key: 'Key word behind the person', all: 'All words behind the person' });
+  pick('Emoji', 'emoji', { '': 'Only the ones I type', above: 'Above the words', below: 'Under the words' });
   pick('Movement', 'motion', MOTIONS);
   pick('Layout', 'layout', LAYOUTS);
   pick('Light', 'light', LIGHTS);
@@ -290,7 +269,7 @@ $('save-srt').onclick = () => busy(async () => {
   fs.writeFileSync(file, '\uFEFF' + Captions.srt(Captions.group(state.words.map(shown), style().max))); say('Saved: ' + file);
 });
 async function renderClip(info, list, file) {
-  let r = Render.make(list, style(), info.W, info.H); const last = list[list.length - 1].end;
+  list = dressed(list); let r = Render.make(list, style(), info.W, info.H); const last = list[list.length - 1].end;
   // a clip that is being changed keeps its first frame and does not get shorter, so cuts made in it stay right
   const f0 = change ? Math.round(change.from * info.fps) : Math.floor(list[0].start * info.fps), f1 = change ? Math.max(f0 + Math.round(change.length * info.fps), Math.ceil(last * info.fps)) : Math.ceil(Math.min(last, info.length) * info.fps), moved = change ? Math.round(await startAt() * info.fps) - f0 : 0;
   if (f1 <= f0) throw new Error('The captions are past the end of this timeline. Press "Listen to timeline" again.');
@@ -323,7 +302,7 @@ $('add').onclick = () => busy(async () => {
     fs.writeFileSync(file, JSON.stringify(Render.make(list, style(), info.W, info.H).layers(info.fps)));
     say('Making the text layers', null);
     await host(`cpLayers(${JSON.stringify(file)})`);
-    say('Added. Open the "captions" composition on the top layer to edit the text.');
+    say('Added. Open the "captions" composition on the top layer to edit the text.' + (style().emoji ? ' Emoji are only in the finished clip.' : ''));
   } else if (kind === 'track') {
     const file = path.join(outFolder(info), stampName('captions') + '.srt');
     fs.writeFileSync(file, '\uFEFF' + Captions.srt(list));

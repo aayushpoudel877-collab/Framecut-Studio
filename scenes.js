@@ -38,6 +38,7 @@
   // An effect at t seconds over the first picture. o: { len, s, a, b }
   function effect(g, W, H, e, t, o) {
     const id = W + 'x' + H, on = t <= o.len, img = (kept[id] = kept[id] || [scene(W, H), scene(W, H, true)])[e.cat === 'Light' || e.cat === 'Weather and particles' ? 1 : 0];
+    if (e.text) { g.drawImage(kept[id][1], 0, 0); g.fillStyle = 'rgba(8,14,26,0.5)'; g.fillRect(0, 0, W, H); TextMoves.draw(g, W, H, e, t, o); return; }
     if (e.move && on) {
       const m = Transitions.moveAt({ free: e.free, move: () => e.move(t, o.len, o.s) }, 0, W, H);
       if (e.free) { g.drawImage(kept[id][1], 0, 0); m.s *= 0.62; }

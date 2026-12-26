@@ -4,24 +4,25 @@ Ten panels that work in both apps on Windows:
 
 - **Reel Editor** turns a raw talking video and its transcript into a finished reel, in ten styles: big words behind the head, cards, counters, icons, your pictures, zooms, music, sound effects and a last card with your contact details.
 - **Auto Edit** turns your clips or photos into a finished reel from 18 templates: it finds the best moments, cuts them to your song, and adds transitions, speed ramps, grade, sounds and captions.
-- **Caption Panel** listens to your timeline and makes animated captions, word by word, in 44 styles. It understands Nepali, Hindi, English and about 95 other languages. You can paste your own script, change every colour, and put the words behind the person.
+- **Caption Panel** listens to your timeline and makes animated captions, word by word, in 44 styles. It understands Nepali, Hindi, English and about 95 other languages. You can paste your own script, change every colour, add emoji, and put the words behind the person.
 - **Transitions and Sounds** adds 42 transitions, each with a matching sound, and has 95 sound effects.
-- **Effects** adds 72 effects: flashes, shakes, light leaks, VHS, grain, snow and frames, plus 21 movements that slide, pop, spin or float a single clip or logo.
+- **Effects** adds 72 effects: flashes, shakes, light leaks, VHS, grain, snow and frames, plus 21 movements that slide, pop, spin or float a single clip or logo. In After Effects it also has 22 animations that move your text letter by letter.
 - **Animated Graphics** adds 67 graphics you type your own words and numbers into: graphs that rise, fall or move up and down, counters, titles, lower thirds, arrows and pop-ups.
-- **3D Carousel** turns your photos and videos into moving 3D cards, in 35 layouts.
+- **3D Carousel** turns your photos and videos into moving 3D cards, in 53 layouts.
 - **Auto Cutout** cuts out a person, pet or product in one click and has 70 looks: new backgrounds, outlines, clones, freeze frames, holograms and burns.
 - **Glass and Shapes** puts one of 56 looks on a shape you draw: liquid glass, frosted glass, neon borders, gold, magnifiers, blurs and picture frames.
 - **Colour Grade** checks every frame of a clip, corrects each shot, and adds one of 14 looks.
 
 The buttons at the top of every panel open the other nine.
 
-Everything runs on your computer. There is no account, no limit and no AI assistant: rules in the code choose the cuts, words, graphics and sounds. Two jobs use a small model on your PC. One finds the person in a picture, and you can switch **Behind the person** off. The other listens to speech, and you can use **Fit my script to the voice, no AI** instead. The internet is only needed for the install, and for the first use of each speech model and of the pet and product finder (44 MB).
+Everything runs on your computer. There is no account, no limit and no AI assistant: rules in the code choose the cuts, words, graphics and sounds. Two jobs use a small model on your PC. One finds the person in a picture, and you can switch **Behind the person** off. The other listens to speech, and you can use **Fit my script to the voice, no AI** instead. The internet is only needed for the install, for a speech model you did not download then, and for the first use of the pet and product finder (44 MB).
 
 ![Reel Editor](docs/reel.png)
 ![The Caption Panel](docs/captions.png)
 ![Transitions and Sounds](docs/transitions.png)
 ![Auto Edit](docs/auto-edit.png)
 ![Effects](docs/effects.png)
+![Text animations in After Effects](docs/text.png)
 ![Animated Graphics](docs/graphics.png)
 ![3D Carousel](docs/carousel.png)
 ![Auto Cutout](docs/cutout.png)
@@ -38,7 +39,9 @@ You need Windows 10 or 11, and Premiere Pro or After Effects 2022 or newer.
 2. Right-click the ZIP and choose **Extract All**. Don't run the installer from inside the ZIP.
 3. Close Premiere Pro and After Effects.
 4. Open the extracted folder and double-click **Install.bat**. If Windows shows a blue warning, press **More info**, then **Run anyway**.
-5. Wait for the green "Done" line. The first install can take a few minutes, because it downloads two free tools, the person finder and the script fitter.
+5. Wait a few minutes. The first install downloads two free tools, the person finder and the script fitter.
+6. At the end it asks if you want a speech model now. Type `1` for Nepali, or press **Enter** to skip it. If you skip it, the panel downloads one the first time you make captions without a script.
+7. When you see the green "Done" line, press any key to close the window.
 
 The installer:
 
@@ -46,6 +49,7 @@ The installer:
 - installs the 26 caption fonts for your Windows user
 - installs [ffmpeg](https://ffmpeg.org) and [uv](https://docs.astral.sh/uv/) if you don't have them
 - downloads the person finder and the script fitter (about 200 MB together), so that both work without internet
+- downloads a speech model if you ask for one (0.5 to 1.6 GB), so that captions work without internet too
 - turns on Adobe's `PlayerDebugMode` setting. Adobe apps normally load only panels signed for their store, and this setting allows others too. It applies to every panel, so only install panels you trust.
 
 ### Open it in Premiere Pro
@@ -60,6 +64,15 @@ The installer:
 2. Choose **Edit > Preferences > Scripting & Expressions** and turn on **Allow Scripts to Write Files and Access Network**.
 3. For Nepali or Hindi text, choose **Edit > Preferences > Type**, set the text engine to **South Asian and Middle Eastern**, and restart. Without this the letters come out broken.
 4. Choose **Window > Extensions**, then the panel you want.
+
+## Find a look quickly
+
+Eight of the panels have a row of buttons above their looks. The Reel Editor and Colour Grade don't need one.
+
+- Press the star next to a look's name to keep it in **Favourites**.
+- **Recent** has the last 12 looks you used. It appears after the first one.
+- **Play all** plays every preview at once.
+- **Search** finds a look by its name.
 
 ## Make a finished reel from a raw video and its transcript
 
@@ -159,6 +172,14 @@ Your spelling is kept, in Nepali letters or Roman ones. To skip the speech model
 
 **Open .srt** brings in a subtitle file you already have, and **Save .srt** writes one.
 
+### Add emoji
+
+In **Adjust**, set **Emoji** to **Above the words** or **Under the words**. The panel then picks an emoji for the words it knows, in English and Nepali, and never the same one twice in a row.
+
+To choose one yourself, type it after a word, in **Words** or in your script: `save money 💰`. Emoji in your script also work in **Auto Edit**. The Reel Editor leaves them out, because it has its own icons.
+
+In After Effects, emoji are only in the finished clip. The editable text layers don't have them.
+
 ### Put captions behind the person
 
 In **Adjust**, set **Depth** to **Key word behind the person** or **All words behind the person**, and add the captions as a finished clip. The words move up to head height, unless you set a height yourself.
@@ -198,6 +219,17 @@ Open the **Sounds** tab, press **Play** to listen, and **Add at playhead** to us
 
 Strobe, police light and lightning effects flash quickly. Warn viewers, because flashing can trigger seizures in people with photosensitive epilepsy.
 
+### Animate text letter by letter (After Effects)
+
+1. Select one or more text layers. If nothing is selected, the panel takes the top text layer at the playhead.
+2. Put the playhead where the text should start moving.
+3. Open **Effects**, press **Text**, and pick one of the 22 animations, such as **Typewriter**, **Words rise**, **Blur to sharp** or **Wave**.
+4. Choose **Comes in** or **Goes out**, and whether it moves by **Letters**, **Words** or **Lines**. Then press **Add at playhead**.
+
+One text can have an animation that comes in, one that goes out and one that repeats. A new one of the same kind takes the place of the old one. They are normal After Effects text animators, so you can change their settings on the layer. **Take text animation off** removes the ones from this panel and leaves your own.
+
+Nepali and Hindi text moves word by word, because the joined letters would come apart. Premiere Pro does not let panels animate the letters of its titles, so use the titles in **Animated Graphics** there.
+
 ## Add animated graphics
 
 1. Put the playhead where the graphic should start.
@@ -224,20 +256,21 @@ A carousel with **Background** set to a colour replaces the room behind the pers
 ## Make a 3D carousel
 
 1. Press **Choose photos and videos** and pick up to 50. Until then the panel shows coloured cards.
-2. Pick a layout. Set the speed, camera, card shape and material: photo only, white frame, glass, gold or silver.
-3. Leave the background see-through to put it over footage, or choose a colour.
-4. Press **Add at playhead**.
+2. Pick a layout. Set the speed, camera and card shape. **Cards** can be the photo only, or have a frame in your colour, glass, gold or silver.
+3. Under the preview, set the corners, curve, thickness, shine, side light and focus blur of the cards.
+4. Leave the background see-through to put it over footage, or choose a colour.
+5. Press **Add at playhead**.
 
-Videos play inside their cards without sound, and start again if they are shorter than the carousel.
+Videos play inside their cards without sound, and start again if they are shorter than the carousel. In the list of your files, **Starts at** sets the second a video starts from.
 
 ### Put a person in the middle of the ring
 
 1. Put the playhead over a clip with one person in it.
-2. Pick a layout from **Rings** or **Spirals**, such as **Classic ring** or **Wide orbit**.
+2. Pick one of these: Classic ring, Tight ring, Wide orbit, Tilted orbit, Saturn, Wavy ring, Turning cube, Close orbit, Crown, Two rings, Spiral stairs, Tall spiral or Wide spiral.
 3. Set **Person** to **Cards go around them**. The preview shows a grey figure where the person will be.
 4. Press **Add at playhead**.
 
-The far cards pass behind the person and the near cards pass in front. The ring is made as wide as the person, sits under the chin so that the face stays clear, and follows the person if they move. **Zoom** makes the ring wider, and **Tilt** shows it more from above. Spirals pass in front of the face at times. **Inside the ring**, **Rolling wheel**, **Double spiral** and the layouts outside these two groups can only stay behind the person.
+The far cards pass behind the person and the near cards pass in front. The ring is made as wide as the person, sits under the chin so that the face stays clear, and follows the person if they move. **Zoom** makes the ring wider, and **Tilt** shows it more from above. Spirals pass in front of the face at times. **Two rings** needs a person you can see down to the knees, because its lower ring is around the legs. With the other layouts, the cards can only stay behind the person.
 
 ## Cut out a person, pet or product
 
@@ -256,6 +289,7 @@ The far cards pass behind the person and the near cards pass in front. The ring 
 You get a see-through clip above your own. Keep your clip where it is, unless the look is **Remove background**: that one switches your clip off, so that you can put any background below.
 
 - Things the person holds or sits on, such as a chair, can be cut out with them.
+- **Pet or product** works best with one clear subject. If several animals move around, it can miss some of them.
 - **Freeze frame** stops the picture and lets the sound go on.
 - **Blur the person** and **Pixelate the person** can miss a frame. If you use them to hide someone, look at every frame before you post.
 
@@ -308,6 +342,8 @@ The graded clip goes directly above the original and follows its position, size 
 
 ## If something goes wrong
 
+When a message is red, press **Copy details** beside it and paste the text where you ask for help. It has the version, the app, the message and the place in the code. It is only copied, never sent, and your Windows user name is left out.
+
 | Problem | Try this |
 |---|---|
 | The panel is not in the menu | Restart the app. Then run Install.bat again. If it is still missing, copy the folder `%APPDATA%\Adobe\CEP\extensions\com.captionpanel` into `C:\Program Files (x86)\Common Files\Adobe\CEP\extensions`. |
@@ -332,7 +368,7 @@ To update, download the ZIP again and run Install.bat. To remove the panels, del
 
 ## Licences
 
-The fonts are open source (SIL OFL or Apache 2.0), with each licence in `fonts/`. The sounds and the music are CC0, which means free for any use. Their sources are in [sounds/CREDITS.md](sounds/CREDITS.md) and [music/CREDITS.md](music/CREDITS.md). The icons are from [Lucide](https://lucide.dev) (ISC, see `LICENSE-lucide.txt`) and [Simple Icons](https://simpleicons.org) (CC0). App logos belong to their owners.
+The fonts are open source (SIL OFL or Apache 2.0), with each licence in `fonts/`. The sounds and the music are CC0, which means free for any use. Their sources are in [sounds/CREDITS.md](sounds/CREDITS.md) and [music/CREDITS.md](music/CREDITS.md). The icons are from [Lucide](https://lucide.dev) (ISC, see `LICENSE-lucide.txt`) and [Simple Icons](https://simpleicons.org) (CC0). App logos belong to their owners. The emoji come from the emoji font in Windows.
 
 The installer downloads these, and they are not part of this repository: [Robust Video Matting](https://github.com/PeterL1n/RobustVideoMatting) (GPL-3.0) and [U-2-Net](https://github.com/xuebinqin/U-2-Net) (Apache 2.0, from the [rembg](https://github.com/danielgatis/rembg) project) find the person, and [eSpeak NG](https://github.com/espeak-ng/espeak-ng) (GPL-3.0) reads the script.
 

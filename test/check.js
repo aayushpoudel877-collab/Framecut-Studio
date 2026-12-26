@@ -5,6 +5,12 @@ assert.deepStrictEqual(require('./es3.js')(fs.readFileSync(path.join(__dirname, 
 const C = require('../captions.js'), S = require('../styles.js'), { premiere, afterEffects } = require('./fake-host.js');
 const w = (t, s, e, k) => ({ t, s, e, k });
 
+// The scripts of a page share their names, so one name used twice stops the whole page
+for (const page of fs.readdirSync(path.join(__dirname, '..')).filter(f => f.endsWith('.html'))) {
+  const src = [...fs.readFileSync(path.join(__dirname, '..', page), 'utf8').matchAll(/<script src="([^"]+)"/g)].map(m => fs.readFileSync(path.join(__dirname, '..', m[1]), 'utf8'));
+  assert(src.length > 3, page); assert.doesNotThrow(() => new (require('vm').Script)(src.join('\n')), page);
+}
+
 // grouping
 let g = C.group([w('This', 0, .2), w('is', .2, .3), w('great.', .3, .6), w('Next', .7, .9), w('one', 2, 2.2)], 4);
 assert.deepStrictEqual(g.map(c => c.words.map(x => x.t).join(' ')), ['This is great.', 'Next', 'one'], 'breaks after a sentence and at a pause');
@@ -162,6 +168,8 @@ const Sc = require('../script.js');
   assert.strictEqual(alone.words.map(w => w.t).join(' '), text); assert.strictEqual(alone.matched, 0);
   const at = t => alone.words.find(w => w.t.startsWith(t)); assert(Math.abs(at('नेपालमा').s - 2.6) < 0.06, 'second phrase starts after the first pause'); assert(Math.abs(at('सुरु').s - 5) < 0.06, 'third phrase starts after the second pause');
   alone.words.forEach(w => assert(talk.some(q => w.s >= q[0] - 0.06 && w.e <= q[1] + 0.06), w.t + ' sits in a pause'));
+  assert.deepStrictEqual(Sc.split('🔥 Stop scrolling\n💰 💵 Save money ❤️ now 🎉'), ['🔥Stop', 'scrolling', '💰💵Save', 'money❤️', 'now🎉']); // an emoji in a script is no word, but it stays
+  const smile = Sc.fit('Save money 💰. Buy Brand™ now', [], [[0, 3]], 3); assert.deepStrictEqual([smile.total, smile.words.map(w => w.t)], [5, ['Save', 'money.', '💰', 'Buy', 'Brand™', 'now']]); smile.words.slice(1).forEach((w, k) => assert(w.s > smile.words[k].s));
   const heard = [['aja', 0.5, 0.8], ['hami', 0.8, 1.2], ['sikchau', 1.2, 1.7], ['nepalma', 2.6, 3.1], ['video', 3.4, 3.7], ['banaune', 3.9, 4.2]].map(([t, s, e]) => ({ t, s, e })), both = Sc.fit(text, heard, parts, 7);
   assert(both.matched >= 5, 'Latin and Devanagari spellings match: ' + both.matched); assert.strictEqual(both.words.map(w => w.t).join(' '), text); both.words.forEach((w, i) => assert(!i || w.s >= both.words[i - 1].s, 'in order'));
 }
@@ -174,9 +182,32 @@ assert.deepStrictEqual(Gx.rows('Jan 20\nTwo words: 1,200\n-4').map(r => [r.name,
 // carousels: every card has a real place at any time, and only existing photos are used
 Ca.TEMPLATES.forEach(t => [1, 3, 9].forEach(n => [0, 1.3, 47].forEach(s => Ca.cards(t, n, s, Ca.start(t)).forEach(c => { ['x', 'y', 'z', 'rx', 'ry', 'rz', 'a'].forEach(k => assert(Number.isFinite(c[k]), t.name + ' ' + k)); assert(c.photo >= 0 && c.photo < n, t.name + ' photo'); }))));
 // layouts that go around a person: the front card is at 0 and the far side is twice R behind it
-{ const round = Ca.TEMPLATES.filter(t => t.place.R); assert.strictEqual(round.length, 10); round.forEach(t => { const o = Ca.start(t), m = Math.max(t.min, 4), r = t.place.R(m); let near = -9, far = 9; for (let s = 0; s < 40; s += 0.1) Ca.cards(t, 4, s, o).forEach(c => { near = Math.max(near, c.z); far = Math.min(far, c.z); }); assert(near <= 0.001 && near > -0.05 && Math.abs(far + 2 * r) < 0.2, t.name); }); }
+{ const round = Ca.TEMPLATES.filter(t => t.place.R); assert.strictEqual(round.length, 13); round.forEach(t => { const o = Ca.start(t), m = Math.max(t.min, 4), r = t.place.R(m); let near = -9, far = 9; for (let s = 0; s < 40; s += 0.1) Ca.cards(t, 4, s, o).forEach(c => { near = Math.max(near, c.z); far = Math.min(far, c.z); }); assert(near <= 0.001 && near > -0.05 && Math.abs(far + 2 * r) < 0.2, t.name); }); }
 // movements for one clip: in ends at rest, out ends out of sight, moving starts and ends at rest
 EFFECTS.filter(e => e.free).forEach(e => { const at = p => Object.assign({ s: 1, x: 0, y: 0, r: 0 }, e.move(p * e.dur, e.dur, 1)), rest = m => Math.abs(m.s - 1) < 0.02 && Math.abs(m.x) < 0.01 && Math.abs(m.y) < 0.01 && Math.abs(m.r % 360) < 0.5, away = m => m.s < 0.01 || Math.abs(m.x) > 1 || Math.abs(m.y) > 1; if (e.cat !== 'Clip out') assert(rest(at(1)), e.name + ' ends at rest'); else assert(away(at(1)) && rest(at(0)), e.name); if (e.cat === 'Clip in') assert(away(at(0)) || at(0).s > 3, e.name + ' starts away'); });
+{ // letter animations: every letter moves in After Effects as in the preview, they start away and end at rest, and your own animators stay
+  const Tm = require('../text-moves.js'), ae = require('./fake-ae.js'), f = path.join(require('os').tmpdir(), 'cp-letters.json'), names = EFFECTS.concat(Tm.LIST).map(e => e.name); assert.strictEqual(new Set(names).size, names.length);
+  const send = (a, d) => { fs.writeFileSync(f, JSON.stringify(d)); const [s, r] = a.run(`cpLetters(${JSON.stringify(f)})`).split('\n'); return [s, ...r.split('\t').map(decodeURIComponent)]; };
+  // After Effects' range selector, worked out from the settings on the layer. The curve is found by walking along it.
+  const amount = (sel, i, n, t) => {
+    const at = m => sel.property('ADBE Text ' + m).valueAtTime(t), more = m => sel.property('ADBE Text Range Advanced').property('ADBE Text ' + m).value, s = (at('Percent Start') + at('Percent Offset')) / 100 * n, e = (at('Percent End') + at('Percent Offset')) / 100 * n;
+    const x = Math.max(0, Math.min(1, 0.5 / (e - s) + (i - s) / (e - s))), v = [0, 0, x, 1 - x, x < 0.5 ? 2 * x : 2 - 2 * x, 0, (1 + Math.cos(Math.PI + 2 * Math.PI * x)) / 2][more('Range Shape')], a = more('Levels Min Ease') / 100, c = 1 - more('Levels Max Ease') / 100; let best = 9, y = 0;
+    for (let k = 0; k <= 4000; k++) { const u = k / 4000, d = Math.abs(3 * (1 - u) * (1 - u) * u * a + 3 * (1 - u) * u * u * c + u * u * u - v); if (d < best) { best = d; y = 3 * (1 - u) * u * u + u * u * u; } } return y;
+  };
+  for (const e of Tm.LIST.filter(e => e.parts.length && !e.shake)) for (const out of e.loop || e.only ? [false] : [false, true]) {
+    const a = ae.open(), l = a.comp.layers.addText('Sell more'), T = l.property('ADBE Text Properties'), all = T.property('ADBE Text Animators'); all.addProperty('ADBE Text Animator').name = 'My own'; l.selected = true;
+    const len = 1.5, o = { len, s: 1, a: '#ff0000', by: e.by, out }, q = Tm.plan(e, o), n = 7, d = Object.assign({ start: 2 }, q); assert.deepStrictEqual(send(a, d), ['OK', '', 'Sell more'], e.name); send(a, d); // twice: the second takes the place of the first
+    assert.strictEqual(all.numProperties, 1 + q.parts.length, e.name); assert.deepStrictEqual(ae.REFUSED, []);
+    q.parts.forEach((p, k) => {
+      const sel = all.property(k + 2).property('ADBE Text Selectors').property(1), away = p.shape < 4, want = t => away ? (q.tag === 'in' ? +(t < 1) : +(t > 1)) : 0;
+      for (let i = 0; i < n; i++) { for (const t of [0, 0.3, 0.71, 1.1, 1.5]) assert(Math.abs(amount(sel, i, n, 2 + t) - Tm.pull(p, i, n, t)) < 0.01, `${e.name} ${k} ${i} ${t}`); [0, len].forEach(t => assert(Math.abs(amount(sel, i, n, 2 + t) - want(t)) < 0.01, `${e.name} at ${t}`)); if (e.loop) assert(Math.abs(amount(sel, i, n, 2 + len * 1.4) - amount(sel, i, n, 2 + len * 0.4)) < 0.01, e.name + ' repeats'); }
+    });
+    if (e === Tm.LIST[4] && !out) { const w = Tm.plan(Tm.LIST[2], Object.assign({}, o, { by: 3, out: true })); send(a, Object.assign({ start: 4 }, w)); assert.strictEqual(all.numProperties, 1 + q.parts.length + 1, 'in and out stay side by side'); send(a, Object.assign({ start: 0 }, Tm.plan(Tm.LIST[Tm.LIST.length - 1], o))); assert.strictEqual(all.numProperties, 1); assert.strictEqual(all.property(1).name, 'My own'); }
+  }
+  const b = ae.open(), q = Object.assign({ start: 1 }, Tm.plan(Tm.LIST[1], { len: 1, s: 1, by: 2 })); assert(/Select a text layer/.test(send(b, q)[1])); const l = b.comp.layers.addText('पढ्न जाने'); assert.deepStrictEqual(send(b, q), ['OK', '1', 'पढ्न जाने']); // under the playhead, word by word
+  assert.strictEqual(l.property('ADBE Text Properties').property('ADBE Text Animators').property(1).property('ADBE Text Selectors').property(1).property('ADBE Text Range Advanced').property('ADBE Text Range Type2').value, 3);
+  assert.strictEqual(send(b, Object.assign({ start: 1 }, Tm.plan(Tm.LIST.find(e => e.shake), { len: 1, s: 1, by: 2 })))[0], 'OK'); fs.unlinkSync(f);
+}
 // colours: same shading, your colour; subtitle files read back the same
 const { tint } = require('../styles.js'); assert.deepStrictEqual(tint(['#ff3b6b', '#ff3b6b'], '#00aa00'), ['#00aa00', '#00aa00']); assert(tint(['#ff9ad5', '#ff4fae'], '#0000ff')[0] !== '#0000ff');
 { const w = C.fromSrt('1\r\n00:00:01,000 --> 00:00:02,000\r\n<i>नमस्ते</i> friends\r\n\r\n2\r\n00:01:00,500 --> 00:01:01,000\r\nBye'); assert.deepStrictEqual(w.map(x => x.t), ['नमस्ते', 'friends', 'Bye']); assert.strictEqual(w[2].s, 60.5); assert(Math.abs(w[1].e - 2) < 0.01); }
@@ -199,6 +230,12 @@ const { tint } = require('../styles.js'); assert.deepStrictEqual(tint(['#ff3b6b'
   assert(!Di.plan(say('If you edit, and you like it, you should try this.'), look).some(r => r.graphic && r.graphic.items), 'commas alone do not make a list'); assert(kinds2(en).some(k => /open the panel/.test(k)), 'a step shows its whole sentence');
   assert.strictEqual(Di.plan(say('this is *really* very good'), look)[0].words.concat(Di.plan(say('this is *really* very good'), look)[1].words).find(w => w.k).t, 'really', 'stars choose the big word');
   // every choice in the plan can be made, and is read back the same
+{ // emoji: from the strongest word that has one, in Nepali and Roman letters too, never twice running, and a typed one stays with its word
+  const say = (t, auto = true) => Di.dress(C.group(t.split(' ').map((x, i) => w(x, i * 0.4, i * 0.4 + 0.35)), 4), auto).map(c => c.words.map(x => x.t).join(' ') + (c.emoji ? ' ' + c.emoji.t : ''));
+  assert.deepStrictEqual(say('पैसा कमाउन गाह्रो छैन'), ['पैसा कमाउन गाह्रो छैन 💰']); assert.deepStrictEqual(say('paisa kamauna garo chaina'), ['paisa kamauna garo chaina 💰']);
+  assert.deepStrictEqual(say('you will be happy and happy again'), ['you will be happy 😊', 'and happy again']); assert.deepStrictEqual(say('this is fire 🚀 bro', false), ['this is fire 🚀', 'bro']); assert.deepStrictEqual(say('🔥'), ['🔥']);
+  assert.deepStrictEqual([...new Set(Di.ICON.map(x => x[1]))].filter(k => !Di.EMOJI[k]), [], 'every icon has an emoji');
+}
   [['हरेक हप्ता 2 वटा mock test हुन्छ।', 'mock test'], ['MCQ र question को practice', 'MCQ'], ['Post three times a week', 'week'], ['24', '24']].forEach(([t, want]) => assert.strictEqual(Di.title(t.split(' ').map(x => ({ t: x }))), want, 'the title of a step'));
   ['none', 'icons:clock', 'icons:brand:youtube', 'number', 'number:down', 'list', 'top:search', 'top:step', 'roll:a', 'window:b', 'cta:save'].forEach(v => { const rows = Di.plan(say(english), look), i = rows.findIndex(r => /200/.test(at(r))); Di.give(rows, i, v, [{ name: 'a', path: 'a' }, { name: 'b', path: 'b' }]); Di.time(rows, 30, t, look); assert.strictEqual(Di.what(rows[i]), v); });
   Di.plain(en, look).forEach(r => assert(!/behind|stage/.test(r.style) && !(r.graphic && /swap|window/.test(r.graphic.kind)), 'without a cut-out nothing goes behind the person'));
@@ -246,4 +283,4 @@ for (const make of [premiere, afterEffects]) {
   assert.strictEqual(pages.length, 10);
 }
 fs.unlinkSync(tmp);
-console.log('All checks passed:', S.PRESETS.length, 'styles,', Object.keys(S.FONTS).length, 'fonts,', TRANSITIONS.length, 'transitions,', EFFECTS.length, 'effects,', G.LOOKS.length, 'grades,', Au.TEMPLATES.length, 'templates,', sounds.length, 'sounds,', Gx.LIST.length, 'graphics,', Ca.TEMPLATES.length, 'carousels');
+console.log('All checks passed:', S.PRESETS.length, 'styles,', Object.keys(S.FONTS).length, 'fonts,', TRANSITIONS.length, 'transitions,', EFFECTS.length, 'effects,', require('../text-moves.js').LIST.length, 'text moves,', G.LOOKS.length, 'grades,', Au.TEMPLATES.length, 'templates,', sounds.length, 'sounds,', Gx.LIST.length, 'graphics,', Ca.TEMPLATES.length, 'carousels');

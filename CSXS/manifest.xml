@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<ExtensionManifest Version="7.0" ExtensionBundleId="com.captionpanel" ExtensionBundleVersion="1.0.0" ExtensionBundleName="Caption Panel" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
-  <ExtensionList><Extension Id="com.captionpanel.main" Version="1.0.0" /><Extension Id="com.captionpanel.fx" Version="1.0.0" /><Extension Id="com.captionpanel.effects" Version="1.0.0" /><Extension Id="com.captionpanel.grade" Version="1.0.0" /><Extension Id="com.captionpanel.auto" Version="1.0.0" /><Extension Id="com.captionpanel.graphics" Version="1.0.0" /><Extension Id="com.captionpanel.carousel" Version="1.0.0" /><Extension Id="com.captionpanel.reel" Version="1.0.0" /><Extension Id="com.captionpanel.shapes" Version="1.0.0" /><Extension Id="com.captionpanel.cutout" Version="1.0.0" /></ExtensionList>
+<ExtensionManifest Version="7.0" ExtensionBundleId="com.captionpanel" ExtensionBundleVersion="1.1.0" ExtensionBundleName="Caption Panel" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
+  <ExtensionList><Extension Id="com.captionpanel.main" Version="1.1.0" /><Extension Id="com.captionpanel.fx" Version="1.1.0" /><Extension Id="com.captionpanel.effects" Version="1.1.0" /><Extension Id="com.captionpanel.grade" Version="1.1.0" /><Extension Id="com.captionpanel.auto" Version="1.1.0" /><Extension Id="com.captionpanel.graphics" Version="1.1.0" /><Extension Id="com.captionpanel.carousel" Version="1.1.0" /><Extension Id="com.captionpanel.reel" Version="1.1.0" /><Extension Id="com.captionpanel.shapes" Version="1.1.0" /><Extension Id="com.captionpanel.cutout" Version="1.1.0" /></ExtensionList>
   <ExecutionEnvironment>
     <HostList>
       <Host Name="PPRO" Version="[22.0,99.9]" />
