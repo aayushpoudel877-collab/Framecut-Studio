@@ -9,12 +9,12 @@ function cpFail(msg) { var e = new Error(msg); e.cp = true; throw e; }
 
 function cpComp() {
     var c = app.project && app.project.activeItem;
-    if (!(c instanceof CompItem)) cpFail('Open the composition you want to caption, click its timeline, then try again.');
+    if (!(c instanceof CompItem)) cpFail('Open the composition you want to work on, click its timeline, then try again.');
     return c;
 }
 function cpSeq() {
     var s = app.project && app.project.activeSequence;
-    if (!s) cpFail('Open the sequence you want to caption, then try again.');
+    if (!s) cpFail('Open the sequence you want to work on, then try again.');
     return s;
 }
 function cpReadJson(path) {
@@ -52,9 +52,8 @@ function cpInfo() {
                     if (k.disabled) continue;
                     try { path = k.projectItem.getMediaPath(); } catch (e) {}
                     if (!path || !new File(path).exists) { skipped++; continue; }
-                    var sp = k.getSpeed ? k.getSpeed() : 1;
                     if (k.isSpeedReversed && k.isSpeedReversed()) { skipped++; continue; }
-                    rows.push([path, k.start.seconds, k.end.seconds, k.inPoint.seconds, sp || 1]);
+                    rows.push([path, k.start.seconds, k.end.seconds, cpSource(k), cpPace(k)]);
                 }
             }
         }
@@ -85,6 +84,16 @@ function cpImport(path) {
     return item;
 }
 
+// Premiere Pro gives the in and out points of a sped up clip divided by its speed, but the times of its keyframes in seconds of the source
+function cpPace(k) { var v = k.getSpeed ? Number(k.getSpeed()) : 1; return v > 0 ? v : 1; }
+function cpSource(k) { return k.inPoint.seconds * cpPace(k); }
+// Moves both ends of a clip, and what it shows with them
+function cpTrim(k, from, to) {
+    var a = k.start.seconds, b = k.end.seconds, x = k.inPoint.seconds, y = k.outPoint.seconds;
+    if (from >= b) { k.end = cpTime(to); k.start = cpTime(from); } else { k.start = cpTime(from); k.end = cpTime(to); }
+    k.inPoint = cpTime(x + from - a); k.outPoint = cpTime(y + to - b);
+}
+
 // Is this track empty between two times?
 function cpFree(track, from, to) {
     for (var i = 0; i < track.clips.numItems; i++) {
@@ -94,21 +103,31 @@ function cpFree(track, from, to) {
     return true;
 }
 // Premiere Pro: a track that is free there. "above" also needs every higher track to be free, so the clip shows on top.
-function cpTrack(s, kind, from, to, above, path) { return (kind === 'video' ? s.videoTracks : s.audioTracks)[cpTrackNo(s, kind, from, to, above, path)]; }
-function cpTrackNo(s, kind, from, to, above, path) {
+// first: look from this track down instead, counted from 0
+function cpTrack(s, kind, from, to, above, path, first) { var n = cpTrackNo(s, kind, from, to, above, path, first); return (kind === 'video' ? s.videoTracks : s.audioTracks)[n]; } // looked up after a new one was made
+function cpTrackNo(s, kind, from, to, above, path, first) {
     var list = kind === 'video' ? s.videoTracks : s.audioTracks, n = list.numTracks, best = -1, i;
-    for (i = n - 1; i >= 0; i--) {
+    if (first > 0) for (i = first; i < n; i++) if (cpFree(list[i], from, to) && !(list[i].isLocked && list[i].isLocked())) return i;
+    for (i = n - 1; i >= 0 && !(first > 0); i--) {
         if (cpFree(list[i], from, to) && !(list[i].isLocked && list[i].isLocked())) best = i;
         else if (above) break;
         if (!above && best >= 0) break;
     }
     if (above && best === 0) best = n > 1 ? 1 : -1; // leave V1 for footage
     if (best >= 0) return best;
+    cpMoreTracks(s, kind, Math.max(1, (first || 0) + 1 - n));
+    list = kind === 'video' ? s.videoTracks : s.audioTracks;
+    for (i = list.numTracks - 1; i >= Math.max(1, first || 0); i--) if (cpFree(list[i], from, to) && !(list[i].isLocked && list[i].isLocked())) return i;
+    cpFail('Add an empty ' + kind + ' track' + (path ? ', then drag this file onto it: ' + path : ' and try again.'));
+}
+// New tracks at the end. Premiere Pro 2026 takes the position of new sound tracks before their kind, older versions the other way round.
+function cpMoreTracks(s, kind, many) {
+    var count = function () { return (kind === 'video' ? s.videoTracks : s.audioTracks).numTracks; }, n = count(), late = parseInt(app.version, 10) >= 26, i;
     app.enableQE();
-    if (kind === 'video') qe.project.getActiveSequence().addTracks(1, n, 0);
-    else qe.project.getActiveSequence().addTracks(0, 0, 1, 1, n);
-    if (list.numTracks === n) cpFail('Add an empty ' + kind + ' track, then drag this file onto it: ' + path);
-    return list.numTracks - 1;
+    for (i = 0; i < 2 && count() === n; i++) {
+        var q = qe.project.getActiveSequence();
+        try { if (kind === 'video') q.addTracks(many, n - i, 0); else if (late === !i) q.addTracks(0, 0, many, n - 1, 1); else q.addTracks(0, 0, many, 1, n); } catch (e) {}
+    }
 }
 function cpTime(seconds) {
     var t = new Time();
@@ -116,7 +135,8 @@ function cpTime(seconds) {
     return t;
 }
 function cpClear(clip) { try { var f = clip.getFootageInterpretation(); f.alphaUsage = 1; clip.setFootageInterpretation(f); } catch (e) {} } // see-through parts as they are in the file
-function cpAddFile(path, start, length, kind) {
+// db: how much louder or softer than the file. A still picture gets its length, and size in percent.
+function cpAddFile(path, start, length, kind, db, first, size) {
     path = new File(path).fsName;
     if (CP_AE) {
         var c = cpComp(), i, item = null;
@@ -130,12 +150,20 @@ function cpAddFile(path, start, length, kind) {
         }
         var l = c.layers.add(item);
         l.startTime = start;
+        if (size) { l.outPoint = start + length; l.property('ADBE Transform Group').property('ADBE Scale').setValue([size, size]); }
+        if (db) l.property('ADBE Audio Group').property('ADBE Audio Levels').setValue([db, db]);
         if (kind === 'video') l.moveToBeginning(); else l.moveToEnd();
         return;
     }
-    var s = cpSeq(), clip = cpImport(path), track = cpTrack(s, kind, start, start + length, kind === 'video', path);
+    var s = cpSeq(), clip = cpImport(path), track = cpTrack(s, kind, start, start + length, kind === 'video', path, first), j, k;
     if (kind === 'video') cpClear(clip);
+    if (size && clip.setOutPoint) { clip.setInPoint(0, 4); clip.setOutPoint(length, 4); } // or it would write over what comes after it
     track.overwriteClip(clip, cpTime(start));
+    if (!db && !size) return;
+    for (j = track.clips.numItems - 1; j >= 0; j--) if (Math.abs(track.clips[j].start.seconds - start) < 0.05) k = track.clips[j];
+    if (!k) return;
+    if (size) { cpTrim(k, k.start.seconds, start + length); cpMotion(k).properties[1].setValue(size, true); }
+    if (db) k.components[0].properties[1].setValue(Math.min(1, Math.pow(10, (db - 15) / 20)), true); // Volume, Level: 1 stands for +15 dB
 }
 function cpUndo(name, fn) {
     if (!CP_AE) return fn();
@@ -169,6 +197,11 @@ function cpShadow(layer, color, opacity, direction, distance, softness) {
     s.property(4).setValue(distance);
     s.property(5).setValue(softness);
 }
+function cpRamp(fx, from, a, to, b) { // points are in comp space on text and shape layers
+    var g = fx.addProperty('ADBE Ramp');
+    g.property(1).setValue(from); g.property(2).setValue(cpRgb(a).concat([1]));
+    g.property(3).setValue(to); g.property(4).setValue(cpRgb(b).concat([1]));
+}
 function cpText(comp, d) {
     var l = comp.layers.addText(d.text), tr = l.property('ADBE Transform Group'), i, z = d.size;
     var src = l.property('ADBE Text Properties').property('ADBE Text Document'), doc = src.value;
@@ -178,8 +211,8 @@ function cpText(comp, d) {
     doc.tracking = d.track;
     doc.applyFill = true;
     doc.fillColor = cpRgb(d.fill[1]);
-    doc.applyStroke = d.light === 'outline';
-    if (doc.applyStroke) { doc.strokeColor = cpRgb(d.glow || '#000000'); doc.strokeWidth = z * 0.2; doc.strokeOverFill = false; }
+    doc.applyStroke = d.light === 'outline' || !!d.edge;
+    if (doc.applyStroke) { doc.strokeColor = cpRgb(d.edge || d.glow || '#000000'); doc.strokeWidth = z * (d.light === 'outline' ? 0.2 : 0.17); doc.strokeOverFill = false; }
     doc.justification = ParagraphJustification.CENTER_JUSTIFY;
     src.setValue(doc);
 
@@ -196,12 +229,9 @@ function cpText(comp, d) {
     tr.property('ADBE Opacity').setValuesAtTimes(t, op);
 
     var fx = l.property('ADBE Effect Parade'), end = pos[pos.length - 1];
-    if (d.fill[0] !== d.fill[1] && d.light !== 'outline') {
-        var g = fx.addProperty('ADBE Ramp'); // points are in comp space on text layers
-        g.property(1).setValue([end[0], end[1] + d.mid - d.asc]);
-        g.property(2).setValue(cpRgb(d.fill[0]).concat([1]));
-        g.property(3).setValue([end[0], end[1] + d.mid + d.desc * 0.6]);
-        g.property(4).setValue(cpRgb(d.fill[1]).concat([1]));
+    if (d.fill[0] !== d.fill[1] && !doc.applyStroke) { // a ramp would cover the stroke too
+        if (d.across) cpRamp(fx, [end[0] - d.w / 2, end[1]], d.fill[0], [end[0] + d.w / 2, end[1]], d.fill[1]);
+        else cpRamp(fx, [end[0], end[1] + d.mid - d.asc], d.fill[0], [end[0], end[1] + d.mid + d.desc * 0.6], d.fill[1]);
     }
     if (d.light === 'glow' || d.light === 'neon') {
         cpShadow(l, d.glow || d.fill[1], 0.9, 180, 0, z * 0.25);
@@ -232,15 +262,19 @@ function cpBox(comp, d) {
         shape = g.addProperty('ADBE Vector Shape - Rect');
         shape.property('ADBE Vector Rect Size').setValue([w, h]);
         shape.property('ADBE Vector Rect Position').setValue([0, y]);
-        shape.property('ADBE Vector Rect Roundness').setValue(d.box === 'solid' ? z * 0.14 : (d.box === 'glass' ? h / 2 : 0));
+        shape.property('ADBE Vector Rect Roundness').setValue(d.box === 'solid' ? z * 0.14 : (d.box === 'glass' ? Math.min(z, h / 2) : 0));
     }
     var paint = g.addProperty(line ? 'ADBE Vector Graphic - Stroke' : 'ADBE Vector Graphic - Fill');
     paint.property(line ? 'ADBE Vector Stroke Color' : 'ADBE Vector Fill Color').setValue(cpRgb(d.color).concat([1]));
     if (line) paint.property('ADBE Vector Stroke Width').setValue(z * 0.04);
+    if (d.to) cpRamp(l.property('ADBE Effect Parade'), [d.x - w / 2, d.y], d.color, [d.x + w / 2, d.y], d.to);
     var tr = l.property('ADBE Transform Group');
     tr.property('ADBE Position').setValue([d.x, d.y]);
     tr.property('ADBE Rotate Z').setValue(d.tilt);
-    if (d.box === 'glass') tr.property('ADBE Opacity').setValue(55);
+    if (d.box === 'glass') { // comes and goes with its words
+        var o = tr.property('ADBE Opacity');
+        if (d.end - d.start > 0.3) o.setValuesAtTimes([d.start, d.start + 0.1, d.end - 0.12, d.end - 0.001], [0, 55, 55, 0]); else o.setValue(55);
+    }
     else tr.property('ADBE Scale').setValuesAtTimes([d.start, Math.min(d.start + 0.2, d.end - 0.001)], [[60, 100], [100, 100]]);
     return l;
 }
@@ -278,7 +312,7 @@ function cpCuts() {
             head = c.time;
             for (i = 1; i <= c.numLayers; i++) {
                 var l = c.layer(i);
-                if (!l.hasVideo || !l.enabled || l.adjustmentLayer || l.nullLayer || /^(Transition|Effect) /.test(l.name)) continue;
+                if (!l.hasVideo || !l.enabled || l.adjustmentLayer || l.nullLayer || !l.source || !(l.source.file ? !cpOurs(l.source.file.fsName, true) : l.source instanceof CompItem)) continue; // only footage and pre-comps: titles, solids and this plug-in's own layers are not shots
                 var from = Math.max(l.inPoint, 0), to = Math.min(l.outPoint, c.duration), room = (to - from) / 2;
                 for (j = 0; j < 2; j++) {
                     var t = j ? to : from;
@@ -292,7 +326,7 @@ function cpCuts() {
                 var k = s.videoTracks[i].clips;
                 for (j = 0; j + 1 < k.numItems; j++) {
                     var a = k[j], b = k[j + 1];
-                    if (Math.abs(b.start.seconds - a.end.seconds) < 0.02) add(b.start.seconds, Math.min(a.end.seconds - a.start.seconds, b.end.seconds - b.start.seconds) / 2);
+                    if (Math.abs(b.start.seconds - a.end.seconds) < 0.02 && !cpOurs(cpPathOf(a), true) && !cpOurs(cpPathOf(b), true)) add(b.start.seconds, Math.min(a.end.seconds - a.start.seconds, b.end.seconds - b.start.seconds) / 2);
                 }
             }
         }
@@ -305,13 +339,9 @@ function cpMotion(clip) {
     return null;
 }
 // Motion settings in Premiere Pro, in this order: 0 position (0 to 1 of the frame), 1 scale, 4 rotation
-function cpCanMove(clip) {
-    var m = cpMotion(clip);
-    return m && !m.properties[0].isTimeVarying() && !m.properties[1].isTimeVarying() && !m.properties[4].isTimeVarying();
-}
-// Room for another movement: keyframes already there must all be before it or all after it
-function cpHasRoom(clip, from, to) {
-    var m = cpMotion(clip), which = [0, 1, 4], i, j, before = true, after = true;
+// Room for another movement: keyframes already there must all be before it or all after it. keys and edge: as in cpMoveClip
+function cpHasRoom(clip, keys, edge) {
+    var m = cpMotion(clip), pace = cpPace(clip), from = (edge + keys[0][0]) * pace, to = (edge + keys[keys.length - 1][0]) * pace, which = [0, 1, 4], i, j, before = true, after = true;
     if (!m) return false;
     for (i = 0; i < 3; i++) {
         if (!m.properties[which[i]].isTimeVarying()) continue;
@@ -326,12 +356,13 @@ function cpKeys(prop, times, values) {
     prop.setTimeVarying(true);
     for (var i = 0; i < times.length; i++) { prop.addKey(times[i]); prop.setValueAtKey(times[i], values[i], i === times.length - 1 ? 1 : 0); }
 }
+// edge: where the movement hangs, counted as the clip's in and out points are
 function cpMoveClip(s, trackIndex, clip, keys, edge) {
-    var p = cpMotion(clip).properties, pos = cpRest(p[0], edge), scale = cpRest(p[1], edge), rot = cpRest(p[4], edge);
+    var pace = cpPace(clip), p = cpMotion(clip).properties, pos = cpRest(p[0], edge * pace), scale = cpRest(p[1], edge * pace), rot = cpRest(p[4], edge * pace);
     var t = [], a = [], b = [], c = [], d = [], i, blurred = false;
     for (i = 0; i < keys.length; i++) { // key times count from the start of the source file
         var k = keys[i];
-        t.push(cpTime(edge + k[0]));
+        t.push(cpTime((edge + k[0]) * pace));
         a.push([pos[0] + k[2], pos[1] + k[3]]); b.push(scale * k[1]); c.push(rot + k[4]); d.push(k[5]);
         if (k[5] > 0.5) blurred = true;
     }
@@ -427,7 +458,7 @@ function cpMove(jsonPath) {
                     var a = v[j], b = v[j + 1];
                     if (Math.abs(a.end.seconds - d.cuts[n]) > 0.02 || Math.abs(b.start.seconds - d.cuts[n]) > 0.02) continue;
                     hit = true;
-                    if (!cpCanMove(a) || !cpCanMove(b)) { skipped++; break; } // keep keyframes the editor made
+                    if (!cpHasRoom(a, d.a, a.outPoint.seconds) || !cpHasRoom(b, d.b, b.inPoint.seconds)) { skipped++; break; } // keep keyframes that are in the way
                     var ok = cpMoveClip(s, i, a, d.a, a.outPoint.seconds);
                     if (!cpMoveClip(s, i, b, d.b, b.inPoint.seconds)) ok = false;
                     if (!ok) plain++;
@@ -441,10 +472,11 @@ function cpMove(jsonPath) {
     });
 }
 // Covers and sounds: files: [[path, start, length, "video" or "audio"]]
+// Rows as cpAddFile takes them
 function cpFiles(jsonPath) {
     return cpRun(function () {
         var d = cpReadJson(jsonPath);
-        cpUndo('Add transition', function () { for (var i = 0; i < d.length; i++) cpAddFile(d[i][0], d[i][1], d[i][2], d[i][3]); });
+        cpUndo('Add to timeline', function () { for (var i = 0; i < d.length; i++) cpAddFile(d[i][0], d[i][1], d[i][2], d[i][3], d[i][4], d[i][5], d[i][6]); });
         return '';
     });
 }
@@ -500,7 +532,7 @@ function cpSwap(old, path, was, length, shift) {
         if (!item) cpFail(gone);
         for (i = 0; i < s.videoTracks.numTracks; i++) for (j = 0; j < s.videoTracks[i].clips.numItems; j++) {
             var k = s.videoTracks[i].clips[j];
-            if (cpSame(cpPathOf(k), old)) uses.push({ track: s.videoTracks[i], clip: k, full: Math.abs(k.end.seconds - k.start.seconds - was) < 0.02 });
+            if (cpSame(cpPathOf(k), old)) uses.push({ track: i, clip: k, full: Math.abs(k.end.seconds - k.start.seconds - was) < 0.02 });
         }
         item.changeMediaPath(file.fsName, true);
         if (cpSame(item.getMediaPath(), old)) cpFail('Premiere Pro kept the old clip. The new one is saved here: ' + file.fsName);
@@ -510,12 +542,13 @@ function cpSwap(old, path, was, length, shift) {
             u = uses[i]; if (!u.full || (!shift && Math.abs(was - length) < 0.01)) continue;
             var from = Math.max(0, u.clip.start.seconds + shift), end = from + length;
             if (shift) { // only transitions and looks that end on a cut: put back where they now belong
-                u.clip.remove(false, false);
-                (cpFree(u.track, from, end) ? u.track : cpTrack(s, 'video', from, end, true, file.fsName)).overwriteClip(item, cpTime(from));
+                u.clip.remove(false, false); // the track has to be asked for again after this
+                (cpFree(s.videoTracks[u.track], from, end) ? s.videoTracks[u.track] : cpTrack(s, 'video', from, end, true, file.fsName)).overwriteClip(item, cpTime(from));
                 continue;
             }
-            for (j = 0; j < u.track.clips.numItems; j++) if (u.track.clips[j].start.seconds > from + 0.001) end = Math.min(end, u.track.clips[j].start.seconds); // stops at the next clip
-            u.clip.end = cpTime(end);
+            var on = s.videoTracks[u.track].clips;
+            for (j = 0; j < on.numItems; j++) if (on[j].start.seconds > from + 0.001) end = Math.min(end, on[j].start.seconds); // stops at the next clip
+            cpTrim(u.clip, from, end);
         }
         return uses.length;
     });
@@ -597,6 +630,38 @@ function cpAt() {
         return t + '\t' + end;
     });
 }
+function cpGo(t) {
+    return cpRun(function () {
+        if (CP_AE) cpComp().time = t; else cpSeq().setPlayerPosition(String(Math.round(t * 254016000000)));
+        return '';
+    });
+}
+// Everything seen or heard on the timeline, one line each: v or a, track from the bottom, start, end, where in its file it starts, speed, file, name
+function cpItems() {
+    return cpRun(function () {
+        var out = [], i, j, n;
+        function row(kind, no, from, to, first, speed, path, name) { out.push([kind, no, from, to, first, speed, encodeURIComponent(path), encodeURIComponent(name)].join('\t')); }
+        if (CP_AE) {
+            var c = cpComp();
+            for (i = c.numLayers; i > 0; i--) {
+                var l = c.layer(i), from = Math.max(l.inPoint, 0), to = Math.min(l.outPoint, c.duration), speed = 100 / l.stretch, path = l.source instanceof FootageItem && l.source.file ? l.source.file.fsName : '';
+                if (to <= from || l.nullLayer || l.adjustmentLayer) continue;
+                if (l.hasVideo && l.enabled) row('v', c.numLayers - i, from, to, (from - l.startTime) * speed, speed, path, l.name);
+                if (l.hasAudio && l.audioEnabled) row('a', c.numLayers - i, from, to, (from - l.startTime) * speed, speed, path, l.name);
+            }
+        } else {
+            var s = cpSeq(), kinds = [s.videoTracks, s.audioTracks];
+            for (n = 0; n < 2; n++) for (i = 0; i < kinds[n].numTracks; i++) {
+                if (kinds[n][i].isMuted && kinds[n][i].isMuted()) continue;
+                for (j = 0; j < kinds[n][i].clips.numItems; j++) {
+                    var k = kinds[n][i].clips[j];
+                    if (!k.disabled) row(n ? 'a' : 'v', i, k.start.seconds, k.end.seconds, cpSource(k), cpPace(k), cpPathOf(k), k.name || '');
+                }
+            }
+        }
+        return out.join('\n');
+    });
+}
 // data: { name, start, keys: [[seconds from the start, scale, x, y, turn, blur]] }. Returns 1 if blur was added or not needed.
 function cpShift(jsonPath) {
     return cpRun(function () {
@@ -604,7 +669,7 @@ function cpShift(jsonPath) {
         if (CP_AE) { cpUndo('Add effect', function () { if (d.free) cpLayerMove(cpComp(), d); else cpAdjust(cpComp(), 'Effect ' + d.name, d.start, d.keys); }); return 1; }
         var s = cpSeq(), at = cpClipAt(s, d.start);
         var edge = at.clip.inPoint.seconds + d.start - at.clip.start.seconds;
-        if (!cpHasRoom(at.clip, edge, edge + d.keys[d.keys.length - 1][0])) cpFail('This clip already has Motion keyframes here, and adding more would undo them. Move the playhead past them, or cut the clip and remove the keyframes on the new part.');
+        if (!cpHasRoom(at.clip, d.keys, edge)) cpFail('This clip already has Motion keyframes here, and adding more would undo them. Move the playhead past them, or cut the clip and remove the keyframes on the new part.');
         return cpMoveClip(s, at.track, at.clip, d.keys, edge) ? 1 : 0;
     });
 }
@@ -762,7 +827,7 @@ function cpUnder(from, n, step, colours) {
                     var k = s.videoTracks[i].clips[j], path = '';
                     if (k.disabled || (k.isSpeedReversed && k.isSpeedReversed())) continue;
                     try { path = k.projectItem.getMediaPath(); } catch (e) {}
-                    add(path, k.start.seconds, k.end.seconds, k.inPoint.seconds, k.getSpeed ? k.getSpeed() || 1 : 1, cpClipSpot(k, s.frameSizeHorizontal, s.frameSizeVertical));
+                    add(path, k.start.seconds, k.end.seconds, cpSource(k), cpPace(k), cpClipSpot(k, s.frameSizeHorizontal, s.frameSizeVertical));
                 }
             }
         }
@@ -777,7 +842,7 @@ function cpClipSpot(clip, W, H) {
     for (i = 0; i < 6; i++) if (q[i].isTimeVarying()) moves = true;
     return function (t) {
         if (still && !moves) return still.slice(0);
-        var at = t - clip.start.seconds + clip.inPoint.seconds, down = cpRest(q[1], at) / 100, p = cpRest(q[0], at), a = cpRest(q[5], at);
+        var at = (t - clip.start.seconds + clip.inPoint.seconds) * cpPace(clip), down = cpRest(q[1], at) / 100, p = cpRest(q[0], at), a = cpRest(q[5], at);
         return still = cpTurn(cpRest(q[3], at) ? down : cpRest(q[2], at) / 100, down, cpRest(q[4], at)).concat([p[0] * W, p[1] * H, a[0], a[1]]);
     };
 }
@@ -798,7 +863,7 @@ function cpLayerSpot(layer) { // follows parents too. shortcut: 3D layers are re
     };
 }
 
-// Give the graded clip the same Motion settings. Key times count from the start of each source file.
+// Give a clip the same Motion settings as another. Key times count from the start of each source file.
 function cpCopyMotion(from, to) {
     var a = cpMotion(from), b = cpMotion(to), i, j;
     if (!a || !b) return;
@@ -806,17 +871,19 @@ function cpCopyMotion(from, to) {
         var p = a.properties[i], q = b.properties[i];
         if (!p.isTimeVarying()) { q.setValue(p.getValue(), 1); continue; }
         var keys = p.getKeys(), t = [], v = [];
-        for (j = 0; j < keys.length; j++) { t.push(cpTime(keys[j].seconds - from.inPoint.seconds)); v.push(p.getValueAtKey(keys[j])); }
+        for (j = 0; j < keys.length; j++) { t.push(cpTime((keys[j].seconds / cpPace(from) - from.inPoint.seconds + to.inPoint.seconds) * cpPace(to))); v.push(p.getValueAtKey(keys[j])); }
         cpKeys(q, t, v);
     }
 }
 // Premiere Pro: track number up, or a new one put in its place when something is there already
 function cpNextTrack(s, up, d) {
     var list = s.videoTracks;
-    if (up >= list.numTracks || !cpFree(list[up], d.start, d.end) || (list[up].isLocked && list[up].isLocked())) {
+    var ready = function () { list = s.videoTracks; return up < list.numTracks && cpFree(list[up], d.start, d.end) && !(list[up].isLocked && list[up].isLocked()); };
+    if (!ready()) {
         app.enableQE();
         qe.project.getActiveSequence().addTracks(1, up, 0);
-        if (up >= list.numTracks || !cpFree(list[up], d.start, d.end)) cpFail('Add an empty video track above the clip, then drag this file onto it: ' + d.path);
+        if (!ready()) qe.project.getActiveSequence().addTracks(1, up - 1, 0); // some versions put it above the track with that number
+        if (!ready()) cpFail('Add an empty video track above the clip, then drag this file onto it: ' + d.path);
     }
     return list[up];
 }
@@ -908,6 +975,9 @@ function cpHome() {
     });
 }
 // The app's own file window. Returns one encoded path per line, or nothing if it was closed.
+function cpFolderPick(title) {
+    return cpRun(function () { var got = Folder.selectDialog(title); return got ? encodeURIComponent(got.fsName) : ''; });
+}
 function cpPick(title, filter, many) {
     return cpRun(function () {
         var got = File.openDialog(title, filter, many), out = [], i;
@@ -1058,7 +1128,7 @@ function cpTwin(S, id, into, ref) {
     fx = l.property('ADBE Effect Parade'); for (i = fx.numProperties; i >= 1; i--) fx.property(i).remove();
     tr = l.property('ADBE Transform Group'); if (tr.property('ADBE Position').dimensionsSeparated) { cpStill(tr.property('ADBE Position_0')); cpStill(tr.property('ADBE Position_1')); tr.property('ADBE Position').dimensionsSeparated = false; }
     for (i = 0; i < names.length; i++) cpStill(tr.property(names[i]));
-    if (into) { l.copyToComp(into); l.remove(); l = into.layer(1); tr = l.property('ADBE Transform Group'); } else l.parent = S;
+    if (into) { cpOnly(into, []); l.copyToComp(into); l.remove(); l = into.layer(1); /* a copy lands above the selected layer, else on top */ tr = l.property('ADBE Transform Group'); } else l.parent = S;
     l.inPoint = 0; l.outPoint = l.containingComp.duration;
     tr.property('ADBE Anchor Point').setValue([0, 0]); tr.property('ADBE Position').setValue([0, 0]); tr.property('ADBE Scale').setValue([100, 100]); tr.property('ADBE Rotate Z').setValue(0); tr.property('ADBE Opacity').setValue(100);
     if (cpIsShape(l)) cpBare(l.property('ADBE Root Vectors Group'), ref, true);
@@ -1139,8 +1209,9 @@ function cpShapeFor(c, l, d) {
     if (l && (cpIsShape(l) || cpIsText(l))) return l;
     S = c.layers.addShape();
     if (l) {
-        S.name = l.name + ' shape'; m = l.property('ADBE Mask Parade');
+        S.name = l.name + ' shape'; S.comment = 'from masks'; m = l.property('ADBE Mask Parade');
         for (i = 1; i <= m.numProperties; i++) {
+            S.comment += ' ' + Number(m.property(i).maskMode); // to put them back when the look is taken off
             g = S.property('ADBE Root Vectors Group').addProperty('ADBE Vector Group').property('ADBE Vectors Group').addProperty('ADBE Vector Shape - Group');
             g.property('ADBE Vector Shape').setValue(m.property(i).property('ADBE Mask Shape').value);
             m.property(i).maskMode = MaskMode.NONE;
@@ -1166,7 +1237,7 @@ function cpFront(c, S, id, d) {
     }
     for (i = 0; i < found.length; i++) {
         l = found[i].duplicate(); l.locked = false; l.comment = 'part of look ' + id; l.name = S.name + ' person'; if (l.hasAudio) l.audioEnabled = false;
-        l.inPoint = Math.max(l.inPoint, S.inPoint); l.outPoint = Math.min(l.outPoint, S.outPoint); l.moveBefore(last);
+        var from = Math.max(l.inPoint, S.inPoint), to = Math.min(l.outPoint, S.outPoint); l.inPoint = from; l.outPoint = to; l.moveBefore(last); // the end of a duplicate slides when its start is set
         t = c.layers.add(matte); t.comment = l.comment; t.name = S.name + ' person cut'; t.startTime = d.start; cpMatte(l, t, TrackMatteType.LUMA); last = t;
     }
 }
@@ -1226,8 +1297,806 @@ function cpLook(jsonPath) {
 function cpLookOff() {
     return cpRun(function () {
         var c = cpComp(), list = cpTargets(c), n = 0, i;
-        cpUndo('Remove look', function () { for (i = 0; i < list.length; i++) if (cpUndress(c, list[i])) n++; });
+        cpUndo('Remove look', function () {
+            for (i = 0; i < list.length; i++) {
+                if (!cpUndress(c, list[i])) continue;
+                n++; var S = list[i], was = /^from masks ([\d ]+)$/.exec(S.comment), m, j; if (!was || !S.parent) continue;
+                was = was[1].split(' '); m = S.parent.property('ADBE Mask Parade'); // this shape was made from the masks of a clip
+                for (j = 1; j <= m.numProperties && j <= was.length; j++) if (m.property(j).maskMode === MaskMode.NONE) m.property(j).maskMode = Number(was[j - 1]);
+                S.remove();
+            }
+        });
         if (!n) cpFail('Select a shape that has a look, then try again.');
         return n;
     });
+}
+
+// ---------- toolbox ----------
+// One call for every button: d.act names the tool. Tools work on the selected clips, or else on the top one at the playhead.
+function cpTool(jsonPath) {
+    return cpRun(function () {
+        var d = cpReadJson(jsonPath), out = null;
+        if (/^(now|moment|heard|read)$/.test(d.act)) out = cpTools[d.act](d); // only looks, so nothing for the undo list
+        else cpUndo(d.label || 'Toolbox', function () { out = cpTools[d.act](d); });
+        return cpJson(out);
+    });
+}
+function cpJson(v) { // Adobe has none
+    var a = [], k;
+    if (v === null || v === undefined) return 'null';
+    if (typeof v === 'number') return isFinite(v) ? String(v) : 'null';
+    if (typeof v === 'boolean') return String(v);
+    if (typeof v === 'string') return '"' + v.replace(/[\\"\u0000-\u001f\u007f-\uffff]/g, function (c) { return '\\u' + ('000' + c.charCodeAt(0).toString(16)).slice(-4); }) + '"';
+    if (v.length !== undefined) { for (k = 0; k < v.length; k++) a.push(cpJson(v[k])); return '[' + a.join(',') + ']'; }
+    for (k in v) if (v.hasOwnProperty(k)) a.push(cpJson(k) + ':' + cpJson(v[k]));
+    return '{' + a.join(',') + '}';
+}
+function cpList(v) { var out = [], n = !v ? 0 : (v.numItems === undefined ? v.length : v.numItems), i; for (i = 0; i < n; i++) out.push(v[i]); return out; }
+function cpSnap(s, t) { var one = Number(s.timebase) / 254016000000; return Math.round(t / one) * one; } // to the nearest frame
+function cpCode(s, t) { var q = s.getSettings(); return cpTime(t).getFormatted(q.videoFrameRate, q.videoDisplayFormat); }
+function cpNear(a, b) { return Math.abs(a - b) < 0.002; }
+
+// Premiere Pro: every clip on tracks that are not locked, bottom track first, as { kind: 'v' or 'a', no: track, clip }
+function cpEvery(s, locked) {
+    var out = [], kinds = [s.videoTracks, s.audioTracks], n, i, j;
+    for (n = 0; n < 2; n++) for (i = 0; i < kinds[n].numTracks; i++) {
+        var t = kinds[n][i];
+        if (locked || !(t.isLocked && t.isLocked())) for (j = 0; j < t.clips.numItems; j++) out.push({ kind: n ? 'a' : 'v', no: i, clip: t.clips[j] });
+    }
+    return out;
+}
+// The clips to work on, bottom one first. kind: 'v' only pictures, '' everything. quiet: none is fine too
+function cpChosen(kind, quiet) {
+    var out = [], i, j, all, t, top = null, k;
+    if (CP_AE) {
+        var c = cpComp();
+        out = c.selectedLayers.slice(0);
+        for (i = 1; i <= c.numLayers && !out.length; i++) { k = c.layer(i); if (k.enabled && k.hasVideo && !k.locked && !k.nullLayer && !k.adjustmentLayer && k.inPoint <= c.time && k.outPoint > c.time) out.push(k); }
+        for (i = out.length - 1; i >= 0 && kind; i--) if (!out[i].hasVideo) out.splice(i, 1);
+        if (!out.length && !quiet) cpFail('Select a layer first, or put the playhead over one.');
+        return out.sort(function (a, b) { return b.index - a.index; });
+    }
+    all = cpEvery(cpSeq()); t = cpSeq().getPlayerPosition().seconds;
+    for (i = 0; i < all.length; i++) {
+        k = all[i].clip;
+        if (k.isSelected()) out.push(all[i]);
+        if (all[i].kind === 'v' && !k.disabled && k.start.seconds <= t + 0.001 && k.end.seconds > t + 0.001) top = all[i];
+    }
+    if (!out.length && top) out = cpUnits([top], all)[0].all;
+    for (i = out.length - 1; i >= 0 && kind; i--) if (out[i].kind !== kind) out.splice(i, 1);
+    if (!out.length && !quiet) cpFail('Select a ' + (kind ? 'video ' : '') + 'clip first, or put the playhead over one. Clips on locked tracks are left alone.');
+    return out;
+}
+// Premiere Pro: clips together with what is linked to them, as { lead, all }
+function cpUnits(chosen, all) {
+    var by = {}, used = {}, out = [], i, j;
+    for (i = 0; i < all.length; i++) by['c' + all[i].clip.nodeId] = all[i];
+    for (i = 0; i < chosen.length; i++) {
+        if (used['c' + chosen[i].clip.nodeId]) continue;
+        var u = { lead: chosen[i], all: [chosen[i]] }, links = cpList(chosen[i].clip.getLinkedItems());
+        used['c' + chosen[i].clip.nodeId] = 1;
+        for (j = 0; j < links.length; j++) { var id = 'c' + links[j].nodeId; if (by[id] && !used[id]) { used[id] = 1; u.all.push(by[id]); } }
+        out.push(u);
+    }
+    return out;
+}
+function cpOnly(c, list) { for (var i = 1; i <= c.numLayers; i++) c.layer(i).selected = false; for (i = 0; i < list.length; i++) list[i].selected = true; } // After Effects
+function cpSelect(s, list) {
+    var all = cpEvery(s, true), ids = {}, i;
+    for (i = 0; i < list.length; i++) ids['c' + list[i].clip.nodeId] = 1;
+    for (i = 0; i < all.length; i++) if (!!all[i].clip.isSelected() !== !!ids['c' + all[i].clip.nodeId]) all[i].clip.setSelected(ids['c' + all[i].clip.nodeId] ? 1 : 0, 1);
+}
+// Premiere Pro: the clip in its unofficial interface, which can change speed and add effects. Gaps count as items there.
+function cpQe(s, x) {
+    var on = (x.kind === 'v' ? s.videoTracks : s.audioTracks)[x.no].clips, n = -1, i, q;
+    for (i = 0; i < on.numItems; i++) if (on[i].nodeId === x.clip.nodeId) n = i;
+    app.enableQE();
+    q = qe.project.getActiveSequence();
+    q = x.kind === 'v' ? q.getVideoTrackAt(x.no) : q.getAudioTrackAt(x.no);
+    for (i = 0; i < q.numItems && n >= 0; i++) if (q.getItemAt(i).type === 'Clip') { if (!n) return q.getItemAt(i); n--; }
+    cpFail('Premiere Pro lost sight of "' + x.clip.name + '". Try once more.');
+}
+// Premiere Pro: moves clips, given as { it, by: seconds }, after checking that none would land on another or jump over it
+function cpMoveAll(s, moves) {
+    var by = {}, all = cpEvery(s), lanes = {}, was = [], i, k, name;
+    for (i = 0; i < moves.length; i++) by['c' + moves[i].it.clip.nodeId] = moves[i].by;
+    for (i = 0; i < all.length; i++) {
+        k = all[i].clip; name = all[i].kind.toUpperCase() + (all[i].no + 1);
+        var on = by['c' + k.nodeId] || 0;
+        if (k.start.seconds + on < -0.001) cpFail('That would put "' + k.name + '" before the start of the sequence.');
+        if (!lanes[name]) lanes[name] = [];
+        lanes[name].push([k.start.seconds, k.start.seconds + on, k.end.seconds + on]);
+    }
+    for (name in lanes) {
+        if (!lanes.hasOwnProperty(name)) continue;
+        lanes[name].sort(function (a, b) { return a[0] - b[0]; });
+        for (i = 1; i < lanes[name].length; i++) if (lanes[name][i - 1][2] > lanes[name][i][1] + 0.002) cpFail('There is not enough empty room on ' + name + '. Make space there first.');
+    }
+    moves = moves.slice(0).sort(function (a, b) { var x = a.it.clip.start.seconds, y = b.it.clip.start.seconds; if ((a.by > 0) !== (b.by > 0)) return a.by > 0 ? 1 : -1; return a.by > 0 ? y - x : x - y; }); // earlier ones first, from the left; later ones from the right
+    for (i = 0; i < moves.length; i++) was.push(moves[i].it.clip.start.seconds);
+    for (i = 0; i < moves.length; i++) if (moves[i].by && cpNear(moves[i].it.clip.start.seconds, was[i])) moves[i].it.clip.move(cpTime(moves[i].by)); // some versions take the linked clip along by themselves
+}
+// Moves everything that starts at or after a time. cut: clips that run across it are cut there first; music and other sound without a picture plays on.
+function cpLater(at, by, cut) {
+    var i, k, list = [];
+    if (CP_AE) {
+        var c = cpComp();
+        for (i = 1; i <= c.numLayers; i++) list.push(c.layer(i));
+        if (by > 0) c.duration += by;
+        for (i = 0; i < list.length; i++) {
+            k = list[i];
+            if (k.locked) continue;
+            if (cut && k.inPoint < at - 0.001 && k.outPoint > at + 0.001) {
+                if (k.hasVideo && k.source && !k.nullLayer && !k.adjustmentLayer && !(k.source.mainSource && k.source.mainSource.isStill)) k = cpSplit(k, at); else { k.outPoint += by; continue; } // titles, colours and music run on
+            }
+            if (Math.min(k.inPoint, k.outPoint) > at - 0.001) k.startTime += by;
+        }
+        return;
+    }
+    var s = cpSeq(), all = cpEvery(s), code = cpCode(s, at), q;
+    for (i = 0; i < all.length && cut; i++) {
+        k = all[i].clip;
+        if (k.start.seconds > at - 0.001 || k.end.seconds < at + 0.001 || (all[i].kind === 'a' && !cpList(k.getLinkedItems()).length)) continue;
+        app.enableQE(); q = qe.project.getActiveSequence();
+        (all[i].kind === 'v' ? q.getVideoTrackAt(all[i].no) : q.getAudioTrackAt(all[i].no)).razor(code);
+    }
+    all = cpEvery(s);
+    for (i = 0; i < all.length; i++) if (all[i].clip.start.seconds > at - 0.001) list.push({ it: all[i], by: by });
+    cpMoveAll(s, list);
+}
+function cpSplit(l, t) { var end = l.outPoint, r = l.duplicate(); l.outPoint = t; r.inPoint = t; r.outPoint = end; return r; } // the end slides along when the start of a duplicate is set
+function cpForward(l) { if (l.stretch < 0) cpFail('"' + l.name + '" runs backwards. Turn it round first: Layer > Time > Time-Reverse Layer.'); }
+// After Effects: holds every keyframed setting at the value it has at t
+function cpHalt(group, t) {
+    for (var i = 1; i <= group.numProperties; i++) {
+        var p = group.property(i), v;
+        if (p.propertyType !== PropertyType.PROPERTY) cpHalt(p, t);
+        else if (p.numKeys) { v = p.valueAtTime(t, true); while (p.numKeys) p.removeKey(1); p.setValue(v); }
+    }
+}
+function cpHang(l, up) { var was = l.locked; l.locked = false; l.setParentWithJump(up); l.locked = was; } // the settings of the layer stay as they are
+
+function cpEnd(item, media) { // how many seconds its file has, also when it carries an out point
+    var was = item.getOutPoint(media).seconds, all;
+    try { item.clearOutPoint(); } catch (e) {}
+    all = item.getOutPoint(media).seconds; item.setOutPoint(was, media);
+    return all;
+}
+function cpPixels(item) { // width and height of something in Premiere Pro's project
+    var m = null;
+    try { m = /Column\.Intrinsic\.VideoInfo>(\d+) x (\d+) \(([\d.]+)\)/.exec(item.getProjectMetadata()); } catch (e) {}
+    return m ? [m[1] * m[3], Number(m[2])] : null;
+}
+// The settings of a clip, handled the same way in both apps: place and anchor in pixels, size and see in percent, turn in degrees
+function cpHold(x) {
+    var h = { per: {} }, s, k, g, i, r;
+    if (CP_AE) {
+        k = x; s = x.containingComp; g = cpGroup(x, 'ADBE Transform Group');
+        if (!g || !x.hasVideo) cpFail('"' + x.name + '" has no position or size to change.');
+        h.W = s.width; h.H = s.height; h.at = s.time;
+        h.prop = { place: g.property('ADBE Position'), size: g.property('ADBE Scale'), turn: g.property('ADBE Rotate Z'), see: g.property('ADBE Opacity'), anchor: g.property('ADBE Anchor Point') };
+        if (h.prop.place.dimensionsSeparated) cpFail('Turn off Separate Dimensions for the Position of "' + x.name + '" first.');
+        if (cpIsShape(x) || cpIsText(x)) { r = x.sourceRectAtTime(s.time, false); h.area = [r.left, r.top, r.width, r.height]; } else h.area = [0, 0, x.width, x.height];
+    } else {
+        k = x.clip; s = cpSeq(); g = cpMotion(k);
+        if (!g) cpFail('"' + k.name + '" has no position or size to change.');
+        h.W = s.frameSizeHorizontal; h.H = s.frameSizeVertical;
+        h.at = (Math.max(k.start.seconds, Math.min(s.getPlayerPosition().seconds, k.end.seconds)) - k.start.seconds + k.inPoint.seconds) * cpPace(k);
+        g = g.properties; h.prop = { place: g[0], size: g[1], wide: g[2], turn: g[4], anchor: g[5] };
+        for (i = 0; i < k.components.numItems; i++) if (k.components[i].matchName === 'AE.ADBE Opacity') h.prop.see = k.components[i].properties[0];
+        r = cpPixels(k.projectItem) || [h.W, h.H];
+        h.area = [0, 0, r[0], r[1]]; h.per = { place: [h.W, h.H], anchor: r }; h.even = g[3];
+    }
+    function times(v, u, back) { return u ? (back ? [v[0] / u[0], v[1] / u[1]] : [v[0] * u[0], v[1] * u[1]]) : v; }
+    function full(v, old) { return old && old.length === 3 && v.length === 2 ? [v[0], v[1], old[2]] : v; } // keeps the depth
+    h.get = function (what, t) { if (t === undefined) t = h.at; return times(CP_AE ? h.prop[what].valueAtTime(t, false) : cpRest(h.prop[what], t), h.per[what]); };
+    h.put = function (what, v, key) { // at the playhead when it has keyframes, or should get one
+        var p = h.prop[what]; v = times(v, h.per[what], true);
+        if (CP_AE) { v = full(v, p.valueAtTime(h.at, false)); if (key || p.numKeys) p.setValueAtTime(h.at, v); else p.setValue(v); return; }
+        if (!key && !p.isTimeVarying()) { p.setValue(v, 1); return; }
+        if (!p.isTimeVarying()) p.setTimeVarying(true);
+        p.addKey(cpTime(h.at)); p.setValueAtKey(cpTime(h.at), v, 1);
+    };
+    h.map = function (what, fn) { // the same change for a setting and all its keyframes
+        var p = h.prop[what], u = h.per[what], keys, j;
+        if (CP_AE) { if (!p.numKeys) p.setValue(full(fn(p.value, h.at), p.value)); for (j = 1; j <= p.numKeys; j++) p.setValueAtKey(j, full(fn(p.keyValue(j), p.keyTime(j)), p.keyValue(j))); return; }
+        if (!p.isTimeVarying()) { p.setValue(times(fn(times(p.getValue(), u), h.at), u, true), 1); return; }
+        keys = cpList(p.getKeys());
+        for (j = 0; j < keys.length; j++) p.setValueAtKey(keys[j], times(fn(times(p.getValueAtKey(keys[j]), u), keys[j].seconds), u, true), j === keys.length - 1 ? 1 : 0);
+    };
+    h.still = function (what, v) { // one value, no keyframes
+        var p = h.prop[what]; v = times(v, h.per[what], true);
+        if (CP_AE) { cpStill(p); p.setValue(full(v, p.value)); } else { if (p.isTimeVarying()) p.setTimeVarying(false); p.setValue(v, 1); }
+    };
+    h.scale = function (t) { var z = h.get('size', t); return CP_AE ? z : [cpRest(h.even, t === undefined ? h.at : t) ? z : h.get('wide', t), z]; };
+    h.grow = function (f) { h.map('size', function (v) { return CP_AE ? [v[0] * f, v[1] * f] : v * f; }); if (h.prop.wide) h.map('wide', function (v) { return v * f; }); };
+    h.box = function () { // left, top, right and bottom in the frame
+        if (CP_AE && x.threeDLayer) cpFail('Turn off the 3D switch on "' + x.name + '" first.');
+        var a = h.area, out = [1e9, 1e9, -1e9, -1e9], j, q, z = h.scale(), m = cpTurn(z[0] / 100, z[1] / 100, h.get('turn')), p = h.get('place'), o = h.get('anchor');
+        for (j = 0; j < 4; j++) {
+            var px = a[0] + (j % 2) * a[2], py = a[1] + (j > 1 ? a[3] : 0);
+            q = CP_AE ? cpToFrame(x, px, py, h.at) : [p[0] + m[0] * (px - o[0]) + m[2] * (py - o[1]), p[1] + m[1] * (px - o[0]) + m[3] * (py - o[1])];
+            out = [Math.min(out[0], q[0]), Math.min(out[1], q[1]), Math.max(out[2], q[0]), Math.max(out[3], q[1])];
+        }
+        return out;
+    };
+    h.shift = function (dx, dy) { // in the frame, also for a layer that hangs on another
+        if (CP_AE && x.parent) {
+            var o = cpToFrame(x.parent, 0, 0, h.at), a = cpToFrame(x.parent, 1, 0, h.at), b = cpToFrame(x.parent, 0, 1, h.at), m = [a[0] - o[0], a[1] - o[1], b[0] - o[0], b[1] - o[1]], D = m[0] * m[3] - m[1] * m[2];
+            if (!D) cpFail('The layer that "' + x.name + '" hangs on has no size.');
+            o = (m[3] * dx - m[2] * dy) / D; dy = (m[0] * dy - m[1] * dx) / D; dx = o;
+        }
+        h.map('place', function (p) { return [p[0] + dx, p[1] + dy]; });
+    };
+    h.align = function (x, y) { var b = h.box(); h.shift(x === null ? 0 : (h.W - b[2] + b[0]) * x - b[0], y === null ? 0 : (h.H - b[3] + b[1]) * y - b[1]); }; // 0 left or top, 0.5 middle, 1 right or bottom
+    return h;
+}
+function cpHolds() { var list = cpChosen('v'), out = [], i; for (i = 0; i < list.length; i++) out.push(cpHold(list[i])); return out; }
+
+// One setting with its keyframes, timed from the start of the clip, so it can be put on another clip. In After Effects the pace of each keyframe goes along.
+function cpStream(p, clip) {
+    var out = [], i, keys, v;
+    if (CP_AE) {
+        if (p.canSetExpression && p.expressionEnabled && p.expression) return { x: p.expression, v: p.value };
+        if (!p.numKeys) return { v: p.value };
+        for (i = 1; i <= p.numKeys; i++) out.push([p.keyTime(i) - clip.inPoint, p.keyValue(i), p.keyInInterpolationType(i), p.keyOutInterpolationType(i), cpEase(p.keyInTemporalEase(i)), cpEase(p.keyOutTemporalEase(i))]);
+        return { k: out };
+    }
+    if (!p.isTimeVarying()) {
+        v = p.getValue();
+        if (typeof v === 'number' && Math.abs(v) > 1e7) { v = p.getColorValue(); return { c: [v[0], v[1], v[2], v[3]] }; } // a colour comes as one huge number
+        return { v: v };
+    }
+    keys = cpList(p.getKeys());
+    for (i = 0; i < keys.length; i++) out.push([keys[i].seconds / cpPace(clip) - clip.inPoint.seconds, p.getValueAtKey(keys[i])]);
+    return { k: out };
+}
+function cpEase(list) { var out = [], i; for (i = 0; i < list.length; i++) out.push([list[i].speed, list[i].influence]); return out; }
+function cpPour(p, q, clip) {
+    var i, t, v, ease = function (rows) { var out = [], j; for (j = 0; j < rows.length; j++) out.push(new KeyframeEase(rows[j][0], Math.max(0.1, Math.min(100, rows[j][1])))); return out; };
+    if (CP_AE) {
+        if (!q.k) { p.setValue(q.v); if (q.x) p.expression = q.x; return; }
+        for (i = 0; i < q.k.length; i++) p.setValueAtTime(clip.inPoint + q.k[i][0], q.k[i][1]);
+        for (i = 0; i < q.k.length; i++) { p.setInterpolationTypeAtKey(i + 1, q.k[i][2], q.k[i][3]); if (q.k[i][2] === KeyframeInterpolationType.BEZIER || q.k[i][3] === KeyframeInterpolationType.BEZIER) p.setTemporalEaseAtKey(i + 1, ease(q.k[i][4]), ease(q.k[i][5])); }
+        return;
+    }
+    if (q.c) { p.setColorValue(q.c[0], q.c[1], q.c[2], q.c[3], 1); return; }
+    if (!q.k) { p.setValue(q.v, 1); return; }
+    t = []; v = [];
+    for (i = 0; i < q.k.length; i++) { t.push(cpTime((q.k[i][0] + clip.inPoint.seconds) * cpPace(clip))); v.push(q.k[i][1]); }
+    cpKeys(p, t, v);
+}
+// The effects of a clip as plain data: { n: name, m: match name, p: [[where, setting]] }
+function cpReadFx(x) {
+    var out = [], i, j, row;
+    if (CP_AE) {
+        var all = cpGroup(x, 'ADBE Effect Parade');
+        for (i = 1; all && i <= all.numProperties; i++) { row = { n: all.property(i).name, m: all.property(i).matchName, p: [] }; cpWalk(all.property(i), [], row.p, x); out.push(row); }
+        return out;
+    }
+    var list = cpList(x.clip.components);
+    for (i = 0; i < list.length; i++) {
+        if (/^(AE\.ADBE (Motion|Opacity)|Internal .*)$/.test(list[i].matchName)) continue;
+        row = { n: list[i].displayName, m: list[i].matchName, p: [] };
+        for (j = 0; j < list[i].properties.numItems; j++) try { row.p.push([[j], cpStream(list[i].properties[j], x.clip)]); } catch (e) {} // a few settings, such as curves, are closed to scripts
+        out.push(row);
+    }
+    return out;
+}
+function cpWalk(group, way, out, l) {
+    for (var i = 1; i <= group.numProperties; i++) {
+        var p = group.property(i), to = way.concat(i);
+        if (p.propertyType !== PropertyType.PROPERTY) cpWalk(p, to, out, l);
+        else if (p.isModified && p.propertyValueType !== PropertyValueType.NO_VALUE && p.propertyValueType !== PropertyValueType.CUSTOM_VALUE && p.propertyValueType !== PropertyValueType.LAYER_INDEX && p.propertyValueType !== PropertyValueType.MASK_INDEX) try { out.push([to, cpStream(p, l)]); } catch (e) {}
+    }
+}
+// Puts them on another clip. Returns the names of effects this app does not have
+function cpPutFx(s, x, rows) {
+    var i, j, k, fx, gone = [];
+    for (i = 0; i < rows.length; i++) {
+        fx = cpAddFx(s, x, rows[i].n, rows[i].m);
+        if (!fx) { gone.push(rows[i].n); continue; }
+        for (j = 0; j < rows[i].p.length; j++) try {
+            var p = fx, way = rows[i].p[j][0];
+            for (k = 0; k < way.length; k++) p = CP_AE ? p.property(way[k]) : p.properties[way[k]];
+            cpPour(p, rows[i].p[j][1], CP_AE ? x : x.clip);
+        } catch (e) {}
+    }
+    return gone;
+}
+function cpAddFx(s, x, pr, ae) {
+    if (CP_AE) { var all = cpGroup(x, 'ADBE Effect Parade'); return all && all.canAddProperty(ae) ? all.addProperty(ae) : null; }
+    var n = x.clip.components.numItems, fx = null;
+    app.enableQE();
+    try { fx = x.kind === 'v' ? qe.project.getVideoEffectByName(pr) : qe.project.getAudioEffectByName(pr); } catch (e) {}
+    if (!fx) return null;
+    if (x.kind === 'v') cpQe(s, x).addVideoEffect(fx); else cpQe(s, x).addAudioEffect(fx);
+    return x.clip.components.numItems > n ? x.clip.components[x.clip.components.numItems - 1] : null;
+}
+// Premiere Pro: everything about a clip that is needed to put it somewhere else, since a script cannot move one to another track
+function cpTake(x) {
+    var k = x.clip, d = { kind: x.kind, item: k.projectItem, name: k.name, off: !!k.disabled, start: k.start.seconds, end: k.end.seconds, first: cpSource(k), pace: cpPace(k), back: !!(k.isSpeedReversed && k.isSpeedReversed()), sets: [], fx: cpReadFx(x) }, list = cpList(k.components), i, j;
+    for (i = 0; i < list.length; i++) if (/^(AE\.ADBE (Motion|Opacity)|Internal Volume.*)$/.test(list[i].matchName)) for (j = 0; j < list[i].properties.numItems; j++) try { d.sets.push([list[i].matchName, j, cpStream(list[i].properties[j], k)]); } catch (e) {}
+    return d;
+}
+// at: seconds on this timeline. cut: seconds left out at its start. span: seconds it lasts. Returns the new clip as { kind, no, clip } and adds to lost what could not be copied
+function cpGive(s, d, no, at, cut, span, lost) {
+    var item = d.item, was = [item.getInPoint(4), item.getOutPoint(4)], first = d.first + cut * d.pace, other = cpTrackNo(s, d.kind === 'v' ? 'audio' : 'video', at, at + span), i, j, all, x = null, list, gone;
+    item.setInPoint(first, 4); item.setOutPoint(first + (d.pace < 1 ? span * d.pace : span), 4); // a slower clip is placed short and stretched after
+    try { s.overwriteClip(item, cpTime(at), d.kind === 'v' ? no : other, d.kind === 'v' ? other : no); } finally { item.setInPoint(was[0], 4); item.setOutPoint(was[1], 4); }
+    all = cpEvery(s, true);
+    for (i = 0; i < all.length; i++) if (cpNear(all[i].clip.start.seconds, at) && all[i].clip.projectItem && all[i].clip.projectItem.nodeId === item.nodeId) {
+        if (all[i].kind === d.kind && all[i].no === no) x = all[i];
+        else if (all[i].kind !== d.kind && all[i].no === other) all[i].clip.remove(false, false); // its other half, which has its own copy
+    }
+    if (!x) cpFail('Premiere Pro did not put "' + d.name + '" back on the timeline. Undo, then try again.');
+    if (d.pace !== 1 || d.back) cpQe(s, x).setSpeed(d.pace, cpCode(s, span), d.back, true, false);
+    x.clip.name = d.name; if (d.off) x.clip.disabled = true;
+    list = cpList(x.clip.components);
+    for (i = 0; i < d.sets.length; i++) for (j = 0; j < list.length; j++) if (list[j].matchName === d.sets[i][0]) try { cpPour(list[j].properties[d.sets[i][1]], cpEarlier(d.sets[i][2], cut), x.clip); } catch (e) {}
+    for (i = 0; i < d.fx.length; i++) for (j = 0; j < d.fx[i].p.length; j++) d.fx[i].p[j][1] = cpEarlier(d.fx[i].p[j][1], cut);
+    gone = cpPutFx(s, x, d.fx);
+    for (i = 0; i < gone.length; i++) lost.push(gone[i]);
+    return x;
+}
+function cpEarlier(q, by) { var k = [], i; if (!q.k || !by) return q; for (i = 0; i < q.k.length; i++) k.push([q.k[i][0] - by, q.k[i][1]]); return { k: k }; }
+function cpInside(item) { // the sequence behind a nest
+    var list = app.project.sequences, i;
+    if (item && item.isSequence && item.isSequence()) for (i = 0; i < list.numSequences; i++) if (list[i].projectItem && list[i].projectItem.nodeId === item.nodeId) return list[i];
+    return null;
+}
+// After Effects: a composition with its own copies of the compositions inside it
+function cpTwinComp(comp, done) {
+    if (done['c' + comp.id]) return done['c' + comp.id];
+    var c = done['c' + comp.id] = comp.duplicate(), i, l;
+    c.name = comp.name + ' copy';
+    for (i = 1; i <= c.numLayers; i++) { l = c.layer(i); if (l.source instanceof CompItem) { var off = l.locked; l.locked = false; l.replaceSource(cpTwinComp(l.source, done), false); l.locked = off; } }
+    return c;
+}
+
+var cpTools = {
+    // What the panel shows: how many clips, their names, and the numbers of the top one
+    now: function () {
+        var list = cpChosen('', true), v = [], names = [], i, h, out;
+        for (i = 0; i < list.length; i++) if (CP_AE ? list[i].hasVideo : list[i].kind === 'v') v.push(list[i]);
+        if (!CP_AE && v.length) list = v; // not its linked sound too
+        for (i = 0; i < list.length; i++) names.unshift((CP_AE ? list[i] : list[i].clip).name);
+        out = { n: list.length, names: names.slice(0, 3), picked: CP_AE ? cpComp().selectedLayers.length > 0 : cpSeq().getSelection().length > 0, saved: 0 };
+        try { h = CP_AE ? app.project.file : new File(app.project.path); if (h && h.exists) out.saved = h.modified.getTime(); } catch (e) {} // a project that was never saved
+        if (!v.length) return out;
+        try {
+            h = cpHold(v[v.length - 1]);
+            i = h.get('anchor');
+            out.at = { ax: (i[0] - h.area[0]) / h.area[2], ay: (i[1] - h.area[1]) / h.area[3], x: h.get('place')[0], y: h.get('place')[1], size: Math.abs(h.scale()[CP_AE ? 0 : 1]), turn: h.get('turn'), see: h.get('see') };
+            out.keys = {}; for (i in { place: 1, size: 1, turn: 1, see: 1 }) out.keys[i] = CP_AE ? h.prop[i].numKeys > 0 : !!h.prop[i].isTimeVarying();
+        } catch (e) { out.note = e.message; }
+        return out;
+    },
+    // The file and second behind the picture at the playhead, for a still
+    moment: function () {
+        var list = cpChosen('v'), x = list[list.length - 1], s = cpSeq(), k = x.clip, t = cpSnap(s, s.getPlayerPosition().seconds) - k.start.seconds;
+        if (t < -0.001 || t > k.duration.seconds - 0.001) cpFail('Put the playhead on the moment of "' + k.name + '" that should stop.');
+        if (!cpPathOf(k)) cpFail('"' + k.name + '" is not a video file. Use Clip > Video Options > Insert Frame Hold Segment for it.');
+        return { file: cpPathOf(k), at: (k.isSpeedReversed && k.isSpeedReversed() ? k.outPoint.seconds - t : k.inPoint.seconds + t) * cpPace(k) };
+    },
+    number: function (d) {
+        var all = cpHolds(), i, v;
+        for (i = 0; i < all.length; i++) {
+            var h = all[i];
+            if (d.what === 'x' || d.what === 'y') { v = h.get('place'); h.put('place', d.what === 'x' ? [d.value, v[1]] : [v[0], d.value], d.key); }
+            else if (d.what === 'size') { v = h.scale(); if (CP_AE) h.put('size', [v[0] < 0 ? -d.value : d.value, v[0] ? d.value * v[1] / Math.abs(v[0]) : d.value], d.key); // a flipped layer stays flipped
+                 else { h.put('size', d.value, d.key); if (!cpRest(h.even, h.at)) h.put('wide', v[1] ? d.value * v[0] / v[1] : d.value, d.key); } }
+            else h.put(d.what, d.value, d.key);
+        }
+        return all.length;
+    },
+    key: function (d) { var all = cpHolds(), i; for (i = 0; i < all.length; i++) all[i].put(d.what, all[i].get(d.what), true); return all.length; },
+    reset: function () {
+        var all = cpHolds(), i;
+        for (i = 0; i < all.length; i++) { var h = all[i], a = h.area; h.still('anchor', [a[0] + a[2] / 2, a[1] + a[3] / 2]); h.still('place', [h.W / 2, h.H / 2]); h.still('size', CP_AE ? [100, 100] : 100); if (h.prop.wide) h.still('wide', 100); h.still('turn', 0); h.still('see', 100); }
+        return all.length;
+    },
+    anchor: function (d) { // the position follows, so the picture stays where it is
+        var all = cpHolds(), i;
+        for (i = 0; i < all.length; i++) (function (h) {
+            h.box(); var a = h.area, to = [a[0] + a[2] * d.x, a[1] + a[3] * d.y], from = h.get('anchor');
+            h.map('place', function (p, t) { var z = h.scale(t), m = cpTurn(z[0] / 100, z[1] / 100, h.get('turn', t)), dx = to[0] - from[0], dy = to[1] - from[1]; return [p[0] + m[0] * dx + m[2] * dy, p[1] + m[1] * dx + m[3] * dy]; });
+            h.still('anchor', to);
+        })(all[i]);
+        return all.length;
+    },
+    align: function (d) { var all = cpHolds(), i; for (i = 0; i < all.length; i++) all[i].align(d.x, d.y); return all.length; },
+    fit: function (d) {
+        var all = cpHolds(), i;
+        for (i = 0; i < all.length; i++) { var h = all[i], b = h.box(), w = b[2] - b[0], t = b[3] - b[1]; if (!(w > 0.01) || !(t > 0.01)) cpFail('One of the clips has no size at the playhead.'); h.grow(d.fill ? Math.max(h.W / w, h.H / t) : Math.min(h.W / w, h.H / t)); h.align(0.5, 0.5); }
+        return all.length;
+    },
+    flip: function (d) {
+        var list = cpChosen('v'), i, j;
+        for (i = 0; i < list.length; i++) {
+            if (CP_AE) { var h = cpHold(list[i]), a = h.box(), b; h.map('size', function (v) { return d.down ? [v[0], -v[1]] : [-v[0], v[1]]; }); b = h.box(); h.shift((a[0] + a[2] - b[0] - b[2]) / 2, (a[1] + a[3] - b[1] - b[3]) / 2); continue; }
+            var name = d.down ? 'Vertical Flip' : 'Horizontal Flip', on = cpList(list[i].clip.components), had = false;
+            for (j = on.length - 1; j >= 0; j--) if (on[j].displayName === name) { cpQe(cpSeq(), list[i]).getComponentAt(j).remove(); had = true; } // a second press turns it back
+            if (!had && !cpAddFx(cpSeq(), list[i], name)) cpFail('This version of Premiere Pro did not add "' + name + '". Search for it in the Effects panel and drag it onto the clip.');
+        }
+        return list.length;
+    },
+
+    // Each clip starts a little later than the one below it, or above it
+    stagger: function (d) {
+        var list = cpChosen(''), i, j, moves = [];
+        if (list.length < 2) cpFail('Select two or more clips on different tracks first.');
+        if (CP_AE) { if (d.down) list.reverse(); for (i = 0; i < list.length; i++) list[i].startTime += i * d.step; return list.length; }
+        var s = cpSeq(), units = cpUnits(list, cpEvery(s));
+        if (units.length < 2) cpFail('Select two or more clips on different tracks first.');
+        units.sort(function (a, b) { return a.lead.no - b.lead.no || a.lead.clip.start.seconds - b.lead.clip.start.seconds; });
+        if (d.down) units.reverse();
+        for (i = 0; i < units.length; i++) for (j = 0; j < units[i].all.length; j++) moves.push({ it: units[i].all[j], by: cpSnap(s, i * d.step) });
+        cpMoveAll(s, moves);
+        return units.length;
+    },
+    // The sound changes before the picture (J) or after it (L). which: 'near' the playhead, 'chosen' clips, or 'all'
+    split: function (d) {
+        if (CP_AE) cpFail('J and L cuts need sound and picture on tracks of their own, so they work in Premiere Pro.');
+        var s = cpSeq(), t = s.getPlayerPosition().seconds, by = cpSnap(s, d.frames * Number(s.timebase) / 254016000000) * (d.lead ? -1 : 1), cuts = [], shown = {}, i, j, done = 0, few = 0;
+        for (i = 0; i < s.videoTracks.numTracks; i++) for (j = 0; j < s.videoTracks[i].clips.numItems; j++) shown[Math.round(s.videoTracks[i].clips[j].start.seconds * 100)] = 1;
+        for (i = 0; i < s.audioTracks.numTracks; i++) {
+            if (s.audioTracks[i].isLocked && s.audioTracks[i].isLocked()) continue;
+            var on = cpList(s.audioTracks[i].clips);
+            for (j = 0; j + 1 < on.length; j++) if (cpNear(on[j].end.seconds, on[j + 1].start.seconds) && shown[Math.round(on[j + 1].start.seconds * 100)] && (d.which !== 'chosen' || (on[j].isSelected() && on[j + 1].isSelected()))) cuts.push([on[j], on[j + 1], Math.abs(on[j].end.seconds - t)]);
+        }
+        if (d.which === 'near') { cuts.sort(function (a, b) { return a[2] - b[2]; }); cuts = cuts.slice(0, 1); }
+        if (!cuts.length) cpFail(d.which === 'chosen' ? 'Select the clips on both sides of a cut first.' : 'No cut found where the sound and the picture change together.');
+        for (i = 0; i < cuts.length; i++) {
+            var a = cuts[i][0], b = cuts[i][1], at = a.end.seconds + by, spare = by < 0 ? b.inPoint.seconds : cpEnd(a.projectItem, 2) / cpPace(a) - a.outPoint.seconds;
+            if (spare < Math.abs(by) - 0.001 || at < a.start.seconds + 0.05 || at > b.end.seconds - 0.05) { few++; continue; } // no more recorded sound there
+            if (by < 0) { cpTrim(a, a.start.seconds, at); cpTrim(b, at, b.end.seconds); } else { cpTrim(b, at, b.end.seconds); cpTrim(a, a.start.seconds, at); }
+            done++;
+        }
+        return [done, few];
+    },
+    // The picture stops for a while. In Premiere Pro the panel brings the still picture as a file
+    freeze: function (d) {
+        var list = cpChosen('v'), x = list[list.length - 1], t, i;
+        if (CP_AE) {
+            var c = cpComp(), hold, p; t = c.time;
+            if (!x.canSetTimeRemapEnabled) cpFail('"' + x.name + '" cannot stop. It has to be a video or a composition.');
+            cpForward(x);
+            if (t < x.inPoint || t >= x.outPoint) cpFail('Put the playhead on the moment of "' + x.name + '" that should stop.');
+            hold = x.duplicate(); // above the clip
+            if (hold.hasAudio) hold.audioEnabled = false;
+            hold.timeRemapEnabled = true; p = hold.property('ADBE Time Remapping');
+            p.setValueAtTime(t, p.valueAtTime(t, false));
+            for (i = p.numKeys; i > 0; i--) if (!cpNear(p.keyTime(i), t)) p.removeKey(i);
+            hold.inPoint = t; hold.outPoint = Math.min(t + d.seconds, c.duration);
+            for (i = 0; i < 3; i++) if (cpGroup(hold, ['ADBE Transform Group', 'ADBE Effect Parade', 'ADBE Mask Parade'][i])) cpHalt(hold.property(['ADBE Transform Group', 'ADBE Effect Parade', 'ADBE Mask Parade'][i]), t);
+            if (d.push) { hold.locked = true; cpLater(t, d.seconds, true); hold.locked = false; }
+            hold.outPoint = Math.min(t + d.seconds, c.duration);
+            hold.name = x.name + ' (still)';
+            return 1;
+        }
+        var s = cpSeq(), k = x.clip, span = cpSnap(s, d.seconds), item, h = cpHold(x), fx = cpReadFx(x), was, no, j, n = null;
+        t = cpSnap(s, s.getPlayerPosition().seconds);
+        if (t < k.start.seconds - 0.001 || t > k.end.seconds - 0.001) cpFail('Put the playhead on the moment of "' + k.name + '" that should stop.');
+        was = { place: h.get('place'), size: h.get('size'), wide: h.get('wide'), turn: h.get('turn'), anchor: h.get('anchor'), see: h.get('see') };
+        var even = cpRest(h.even, h.at);
+        for (i = 0; i < fx.length; i++) for (j = 0; j < fx[i].p.length; j++) if (fx[i].p[j][1].k) fx[i].p[j][1] = { v: cpRest(cpFxOf(k, i).properties[fx[i].p[j][0][0]], h.at) }; // as it looks at that moment
+        if (d.push) { cpLater(t, span, true); no = x.no; } else no = cpTrackNo(s, 'video', t, t + span, true, d.file);
+        item = cpImport(new File(d.file).fsName); item.setInPoint(0, 4); item.setOutPoint(span, 4);
+        s.videoTracks[no].overwriteClip(item, cpTime(t));
+        list = cpEvery(s);
+        for (i = 0; i < list.length; i++) if (list[i].kind === 'v' && list[i].no === no && cpNear(list[i].clip.start.seconds, t)) n = list[i];
+        if (!n) cpFail('The still picture is saved, but Premiere Pro did not place it. Drag it from the Project panel: ' + d.file);
+        cpTrim(n.clip, t, t + span);
+        h = cpHold(n); if (!even) h.even.setValue(false, 1);
+        for (i in was) h.still(i, was[i]);
+        cpPutFx(s, n, fx);
+        return 1;
+    },
+    // rate: 2 is twice as fast. back: turn the direction round. push: what follows moves along
+    speed: function (d) {
+        var list = cpChosen(''), i, j, p, a, b, few = 0, seen = {}; // clips that end together push what follows once
+        function single(spans) { // others that play at the same time would push it by different amounts
+            for (var x = 0; x < spans.length; x++) for (var y = 0; y < x; y++) if (spans[x][0] < spans[y][1] - 0.002 && spans[y][0] < spans[x][1] - 0.002 && !(cpNear(spans[x][0], spans[y][0]) && cpNear(spans[x][1], spans[y][1]))) cpFail('Some of these clips play at the same time. Nest them first, or turn off "Move what follows".');
+        }
+        if (CP_AE) {
+            list.sort(function (x, y) { return y.inPoint - x.inPoint; });
+            if (d.push && !d.back) { p = []; for (i = 0; i < list.length; i++) p.push([list[i].inPoint, list[i].outPoint]); single(p); }
+            for (i = 0; i < list.length; i++) {
+                var l = list[i], f = l.containingComp.frameDuration; cpForward(l); a = l.inPoint; b = l.outPoint;
+                if (d.back) {
+                    if (!l.canSetTimeRemapEnabled) cpFail('"' + l.name + '" cannot run backwards. It has to be a video, a sound or a composition.');
+                    l.timeRemapEnabled = true; p = l.property('ADBE Time Remapping');
+                    var way = [[a, p.valueAtTime(a, false)]], on = {};
+                    for (j = 1; j <= p.numKeys; j++) if (p.keyTime(j) > a + f / 4 && p.keyTime(j) < b - f * 1.25) way.push([p.keyTime(j), p.keyValue(j)]);
+                    way.push([b - f, p.valueAtTime(b - f, false)]);
+                    for (j = 0; j < way.length; j++) { p.setValueAtTime(a + b - f - way[j][0], way[j][1]); on[Math.round((a + b - f - way[j][0]) * 1000)] = 1; }
+                    for (j = p.numKeys; j > 0; j--) if (!on[Math.round(p.keyTime(j) * 1000)]) p.removeKey(j); // never all of them, or it switches itself off
+                    l.inPoint = a; l.outPoint = b; continue;
+                }
+                var more = (b - a) * (100 / d.rate / l.stretch - 1);
+                if (d.push && !seen[Math.round(b * 1000)]) { l.locked = true; cpLater(b, more); l.locked = false; }
+                seen[Math.round(b * 1000)] = 1;
+                l.stretch = 100 / d.rate; l.startTime += a - l.inPoint; // stays where it starts
+            }
+            return [list.length, 0];
+        }
+        var s = cpSeq(), units = cpUnits(list, cpEvery(s));
+        units.sort(function (x, y) { return y.lead.clip.start.seconds - x.lead.clip.start.seconds; });
+        if (d.push && !d.back) { p = []; for (i = 0; i < units.length; i++) p.push([units[i].lead.clip.start.seconds, units[i].lead.clip.end.seconds]); single(p); }
+        for (i = 0; i < units.length; i++) {
+            var k = units[i].lead.clip, end = k.end.seconds, was = end - k.start.seconds, rate = d.back ? cpPace(k) : d.rate, span = Math.max(cpSnap(s, was * cpPace(k) / rate), Number(s.timebase) / 254016000000);
+            var push = d.push && !seen[Math.round(end * 1000)]; seen[Math.round(end * 1000)] = 1;
+            if (push && span > was) cpLater(end, cpSnap(s, span - was));
+            for (j = 0; j < units[i].all.length; j++) {
+                p = units[i].all[j]; b = d.back ? !(p.clip.isSpeedReversed && p.clip.isSpeedReversed()) : !!(p.clip.isSpeedReversed && p.clip.isSpeedReversed());
+                if (!cpQe(s, p).setSpeed(rate, cpCode(s, span), b, true, false)) cpFail('Premiere Pro did not change the speed of "' + p.clip.name + '".');
+            }
+            if (k.end.seconds - k.start.seconds < span - 0.05) few++; // it ran into the next clip
+            if (push && span < was) cpLater(end, k.end.seconds - end);
+        }
+        return [units.length, few];
+    },
+    scenes: function () {
+        var list = cpChosen('v'), i, n = 0;
+        if (CP_AE) {
+            for (i = 0; i < list.length; i++) { if (!list[i].doSceneEditDetection) cpFail('This needs After Effects 22.3 or newer.'); if (list[i].timeRemapEnabled) cpFail('"' + list[i].name + '" is frozen or time-remapped, so its cuts cannot be found. Pick a clip that plays normally.'); n += cpList(list[i].doSceneEditDetection(SceneEditDetectionMode.SPLIT)).length; }
+            return n;
+        }
+        var s = cpSeq(), shots = function () { var all = cpEvery(s), k = 0, j; for (j = 0; j < all.length; j++) if (all[j].kind === 'v') k++; return k; }, before = shots();
+        cpSelect(s, list); s.performSceneEditDetectionOnSelection('ApplyCuts', true, 'MediumSensitivity');
+        return shots() - before;
+    },
+    // The chosen clips with sound, for lining them up: file, start on the timeline, where in the file that is, speed
+    heard: function () {
+        var list = cpChosen(''), out = [], i, j, k;
+        if (CP_AE) { for (i = 0; i < list.length; i++) { k = list[i]; if (k.hasAudio && k.source instanceof FootageItem && k.source.file) out.push([i, k.source.file.fsName, k.inPoint, (k.inPoint - k.startTime) * 100 / k.stretch, 100 / k.stretch, k.name, k.outPoint]); } return out; }
+        var units = cpUnits(list, cpEvery(cpSeq()));
+        for (i = 0; i < units.length; i++) { k = units[i].lead.clip; for (j = 0; j < units[i].all.length; j++) if (units[i].all[j].kind === 'a') k = units[i].all[j].clip; if (cpPathOf(k)) out.push([i, cpPathOf(k), k.start.seconds, cpSource(k), cpPace(k), k.name, k.end.seconds]); }
+        return out;
+    },
+    nudge: function (d) { // by: [which of them, seconds]
+        var list = cpChosen(''), i, j, moves = [];
+        if (CP_AE) { for (i = 0; i < d.by.length; i++) list[d.by[i][0]].startTime += d.by[i][1]; return d.by.length; }
+        var s = cpSeq(), units = cpUnits(list, cpEvery(s));
+        for (i = 0; i < d.by.length; i++) for (j = 0; j < units[d.by[i][0]].all.length; j++) moves.push({ it: units[d.by[i][0]].all[j], by: cpSnap(s, d.by[i][1]) });
+        cpMoveAll(s, moves);
+        return d.by.length;
+    },
+
+    // Pictures go into a nest or a pre-composition; their sound stays where it is
+    nest: function (d) {
+        var list = cpChosen('v'), i, j, n, made = [], name = function (x) { return (CP_AE ? x : x.clip).name.replace(/\.\w{2,4}$/, '') + ' nest'; };
+        if (CP_AE) {
+            var c = cpComp(), all = [], from = 1e9, to = 0;
+            for (i = 0; i < list.length; i++) { from = Math.min(from, list[i].inPoint, list[i].outPoint); to = Math.max(to, list[i].inPoint, list[i].outPoint); all.push(list[i].index); }
+            var wrap = function (rows, title, a, b) { var sub = c.layers.precompose(rows, title, true); for (var k = 1; k <= c.numLayers; k++) if (c.layer(k).source && c.layer(k).source.id === sub.id) { c.layer(k).inPoint = Math.max(0, a); c.layer(k).outPoint = Math.min(b, c.duration); made.push(c.layer(k)); } };
+            if (!d.apart) wrap(all, name(list[list.length - 1]), from, to);
+            else for (i = 0; i < list.length; i++) wrap([list[i].index], name(list[i]), Math.min(list[i].inPoint, list[i].outPoint), Math.max(list[i].inPoint, list[i].outPoint));
+            cpOnly(c, made); return made.length;
+        }
+        var s = cpSeq(), groups = [], span = [s.getInPointAsTime ? s.getInPointAsTime() : 0, s.getOutPointAsTime ? s.getOutPointAsTime() : 0];
+        if (d.apart) for (i = 0; i < list.length; i++) groups.push([list[i]]); else groups.push(list);
+        for (i = 0; i < groups.length; i++) {
+            var g = groups[i], start = 1e9, end = 0, low = g[0].no, sub, other;
+            for (j = 0; j < g.length; j++) { start = Math.min(start, g[j].clip.start.seconds); end = Math.max(end, g[j].clip.end.seconds); }
+            cpSelect(s, g); s.setInPoint(start); s.setOutPoint(end);
+            sub = s.createSubsequence(true);
+            if (!sub) cpFail('Premiere Pro did not make the nest. Select the clips again, then right-click them and choose Nest.');
+            sub.name = name(g[g.length - 1]); app.project.openSequence(s.sequenceID);
+            for (j = 0; j < g.length; j++) g[j].clip.remove(false, false);
+            if (!cpFree(s.videoTracks[low], start, end)) low = cpTrackNo(s, 'video', start, end, true);
+            other = cpTrackNo(s, 'audio', start, end);
+            s.overwriteClip(sub.projectItem, cpTime(start), low, other);
+            var put = cpList(s.audioTracks[other].clips);
+            for (j = 0; j < put.length; j++) if (put[j].projectItem && put[j].projectItem.nodeId === sub.projectItem.nodeId && cpNear(put[j].start.seconds, start)) put[j].remove(false, false);
+            put = cpEvery(s); for (j = 0; j < put.length; j++) if (put[j].kind === 'v' && put[j].no === low && cpNear(put[j].clip.start.seconds, start)) made.push(put[j]);
+        }
+        cpSelect(s, made); // ready for the next button
+        try { s.setInPoint(span[0]); s.setOutPoint(span[1]); } catch (e) {} // as they were
+        return groups.length;
+    },
+    unnest: function () {
+        var list = cpChosen('v'), i, j, n, done = 0, lost = [], o, out = [];
+        if (CP_AE) {
+            var c = cpComp();
+            for (i = 0; i < list.length; i++) {
+                var pre = list[i], src = pre.source, copies = [], g = pre.property('ADBE Transform Group'), z = g.property('ADBE Scale'), p = g.property('ADBE Position'), a = g.property('ADBE Anchor Point'), plain;
+                if (!(src instanceof CompItem)) continue;
+                if (pre.stretch !== 100 || pre.timeRemapEnabled) cpFail('Set the speed of "' + pre.name + '" back to normal first.');
+                plain = !pre.parent && !p.numKeys && !z.numKeys && !a.numKeys && !g.property('ADBE Rotate Z').numKeys && !g.property('ADBE Rotate Z').value && z.value[0] === 100 && z.value[1] === 100 && cpNear(p.value[0] - a.value[0], 0) && cpNear(p.value[1] - a.value[1], 0);
+                var up = [], held = {}, why = '', lock, back, lo, hi;
+                for (j = 1; j <= c.numLayers; j++) c.layer(j).selected = false; // a copy lands above the selected layer, else on top
+                for (j = 1; j <= src.numLayers; j++) { up[j] = src.layer(j).parent ? src.layer(j).parent.index : 0; held[up[j]] = 1; }
+                try { // it does not copy a layer that hangs on another, so they come off for a moment
+                    for (j = 1; j <= src.numLayers; j++) if (up[j]) cpHang(src.layer(j), null);
+                    for (j = src.numLayers; j > 0; j--) { src.layer(j).copyToComp(c); copies[j] = c.layer(1); }
+                } catch (e) { why = 'After Effects cannot copy "' + src.layer(j).name + '" by script, so nothing was changed. ' + e.message; }
+                for (j = 1; j <= src.numLayers; j++) if (up[j]) cpHang(src.layer(j), src.layer(up[j]));
+                if (why) { for (j in copies) if (copies.hasOwnProperty(j)) { copies[j].locked = false; copies[j].remove(); } cpFail(why); }
+                for (j = 1; j <= src.numLayers; j++) { // each one right above the pre-composition, so below the one before
+                    n = copies[j]; lock = n.locked; n.locked = false;
+                    n.startTime += pre.startTime; back = n.inPoint > n.outPoint;
+                    lo = Math.max(pre.inPoint, Math.min(n.inPoint, n.outPoint)); hi = Math.min(pre.outPoint, Math.max(n.inPoint, n.outPoint));
+                    if (hi - lo < c.frameDuration / 2) { if (!held[j]) { n.remove(); continue; } n.enabled = false; } // never seen through the pre-composition
+                    else if (back) { n.outPoint = lo; n.inPoint = hi; } else { n.inPoint = lo; n.outPoint = hi; }
+                    n.moveBefore(pre);
+                    if (up[j]) n.setParentWithJump(copies[up[j]]); else if (!plain) n.setParentWithJump(pre); // keeps the movement of the pre-composition
+                    n.locked = lock; out.push(n);
+                }
+                if (cpGroup(pre, 'ADBE Effect Parade').numProperties) lost.push('effects on ' + pre.name);
+                if (plain) pre.remove(); else { pre.enabled = false; if (pre.hasAudio) pre.audioEnabled = false; }
+                done++;
+            }
+            if (done) cpOnly(c, out);
+            return [done, lost];
+        }
+        var s = cpSeq(); list.reverse(); // top first, so new tracks never move one still to do
+        for (i = 0; i < list.length; i++) {
+            var x = list[i], k = x.clip, inner = cpInside(k.projectItem), from = k.start.seconds, to = k.end.seconds, zero = from - k.inPoint.seconds, unit, sound = false, rows, up = x.no - 1, lanes = {}, made = {}, h;
+            if (!inner) continue;
+            if (cpPace(k) !== 1 || (k.isSpeedReversed && k.isSpeedReversed())) cpFail('Set the speed of "' + k.name + '" back to 100% first.');
+            h = cpHold(x); if (h.prop.place.isTimeVarying() || h.prop.size.isTimeVarying() || h.scale()[1] !== 100 || h.get('turn') || !cpNear(h.get('place')[0], h.W / 2) || !cpNear(h.get('place')[1], h.H / 2)) lost.push('the movement of the nest itself');
+            if (cpReadFx(x).length) lost.push('effects on the nest itself');
+            unit = cpUnits([x], cpEvery(s))[0].all; rows = cpEvery(inner, true);
+            for (j = 0; j < unit.length; j++) { if (unit[j].kind === 'a') sound = true; unit[j].clip.remove(false, false); }
+            for (j = 0; j < rows.length; j++) {
+                var c0 = rows[j].clip, start = Math.max(from, zero + c0.start.seconds), end = Math.min(to, zero + c0.end.seconds), lane = rows[j].kind + rows[j].no, mute = (rows[j].kind === 'v' ? inner.videoTracks : inner.audioTracks)[rows[j].no].isMuted();
+                if (end <= start + 0.001 || mute || (rows[j].kind === 'a' && !sound)) continue;
+                if (lanes[lane] === undefined) {
+                    if (rows[j].kind === 'v') { cpNextTrack(s, up + 1, { start: from, end: to, path: k.name }); lanes[lane] = ++up; } else lanes[lane] = cpTrackNo(s, 'audio', from, to);
+                }
+                n = cpGive(s, cpTake(rows[j]), lanes[lane], start, start - zero - c0.start.seconds, end - start, lost);
+                o = cpList(c0.getLinkedItems()); made['c' + c0.nodeId] = n; out.push(n);
+                for (var m = 0; m < o.length; m++) if (o[m].nodeId !== c0.nodeId && made['c' + o[m].nodeId]) { cpSelect(s, [made['c' + o[m].nodeId], n]); s.linkSelection(); }
+            }
+            done++;
+        }
+        if (done) cpSelect(s, out);
+        return [done, lost];
+    },
+    // A nest or pre-composition gets a copy of its own, so changing one leaves the other alone
+    copy: function () {
+        var list = cpChosen('v'), i, j, done = 0, lost = [], out = [];
+        for (i = 0; i < list.length; i++) {
+            if (CP_AE) { if (list[i].source instanceof CompItem) { list[i].replaceSource(cpTwinComp(list[i].source, {}), false); done++; } continue; }
+            var s = cpSeq(), inner = cpInside(list[i].clip.projectItem), ids = {}, all = app.project.sequences, twin = null, d;
+            if (!inner) continue;
+            for (j = 0; j < all.numSequences; j++) ids['s' + all[j].sequenceID] = 1;
+            inner.clone(); all = app.project.sequences;
+            for (j = 0; j < all.numSequences; j++) if (!ids['s' + all[j].sequenceID]) twin = all[j];
+            app.project.openSequence(s.sequenceID);
+            if (!twin) cpFail('Premiere Pro did not copy "' + inner.name + '".');
+            twin.name = inner.name + ' copy'; d = cpUnits([list[i]], cpEvery(s))[0].all; var made = [], one;
+            for (j = 0; j < d.length; j++) if (cpInside(d[j].clip.projectItem) === inner || d[j].clip.projectItem.nodeId === inner.projectItem.nodeId) { one = cpTake(d[j]); one.item = twin.projectItem; one.name = twin.name; made.push(cpGive(cpSeq(), one, d[j].no, one.start, 0, one.end - one.start, lost)); }
+            if (made.length > 1) { cpSelect(s, made); s.linkSelection(); }
+            out = out.concat(made); done++;
+        }
+        if (out.length) cpSelect(cpSeq(), out);
+        return [done, lost];
+    },
+
+    // kind: text, adjust, colour, null. Premiere Pro has no script call for text, and the panel draws the colour there
+    layer: function (d) {
+        var l, i;
+        if (CP_AE) {
+            var c = cpComp(), to = Math.min(c.time + d.seconds, c.duration);
+            if (d.kind === 'text') {
+                l = c.layers.addText('Your text'); var src = l.property('ADBE Text Properties').property('ADBE Text Document'), doc = src.value;
+                doc.fontSize = Math.round(c.height * 0.06); doc.applyFill = true; doc.fillColor = cpRgb(d.colour); doc.justification = ParagraphJustification.CENTER_JUSTIFY; src.setValue(doc);
+                l.property('ADBE Transform Group').property('ADBE Position').setValue([c.width / 2, c.height / 2]);
+            } else if (d.kind === 'null') l = c.layers.addNull(c.duration);
+            else { l = c.layers.addSolid(d.kind === 'adjust' ? [1, 1, 1] : cpRgb(d.colour), d.kind === 'adjust' ? 'Adjustment layer' : 'Colour ' + d.colour, c.width, c.height, c.pixelAspect, c.duration); if (d.kind === 'adjust') l.adjustmentLayer = true; }
+            l.inPoint = c.time; l.outPoint = to;
+            return l.name;
+        }
+        var s = cpSeq(), t = cpSnap(s, s.getPlayerPosition().seconds), root = app.project.rootItem, item = null, size, ids = {};
+        function same(x) { size = x.name.indexOf('Adjustment Layer') === 0 && cpPixels(x); return size && size[0] === s.frameSizeHorizontal && size[1] === s.frameSizeVertical; }
+        for (i = 0; i < root.children.numItems; i++) { ids['i' + root.children[i].nodeId] = 1; if (same(root.children[i])) item = root.children[i]; }
+        if (!item) {
+            app.enableQE(); try { qe.project.newAdjustmentLayer(); } catch (e) {}
+            for (i = 0; i < root.children.numItems; i++) if (!ids['i' + root.children[i].nodeId]) item = root.children[i];
+        }
+        if (!item) cpFail('This version of Premiere Pro did not make an adjustment layer. Use File > New > Adjustment Layer.');
+        item.setInPoint(0, 4); item.setOutPoint(d.seconds, 4);
+        cpTrack(s, 'video', t, t + d.seconds, true).overwriteClip(item, cpTime(t));
+        return item.name;
+    },
+
+    // An effect of the app itself on every chosen clip
+    fx: function (d) {
+        var list = cpChosen('v'), i, k, fx;
+        if (CP_AE && d.name === 'Crop') { // a mask with room at the top and bottom, to pull into shape
+            for (i = 0; i < list.length; i++) {
+                var a = cpHold(list[i]).area, m = cpGroup(list[i], 'ADBE Mask Parade').addProperty('ADBE Mask Atom'), s = new Shape(), top = a[1] + a[3] * 0.12, low = a[1] + a[3] * 0.88;
+                s.vertices = [[a[0], top], [a[0] + a[2], top], [a[0] + a[2], low], [a[0], low]]; s.closed = true; m.property('ADBE Mask Shape').setValue(s); m.name = 'Crop';
+            }
+            return list.length;
+        }
+        if (!(CP_AE ? d.ae : d.pr)) cpFail((CP_AE ? 'After Effects' : 'Premiere Pro') + ' has no "' + d.name + '".');
+        for (i = 0; i < list.length; i++) {
+            fx = cpAddFx(CP_AE ? null : cpSeq(), list[i], d.pr, d.ae);
+            if (!fx) cpFail('This version of ' + (CP_AE ? 'After Effects' : 'Premiere Pro') + ' did not add "' + d.name + '". Look for it in the Effects panel and drag it onto the clip.');
+            for (k in d.set) if (d.set.hasOwnProperty(k)) try { (CP_AE ? fx.property(Number(k)) : fx.properties[Number(k)]).setValue(d.set[k] !== 'middle' ? d.set[k] : (CP_AE ? [list[i].width / 2, list[i].height / 2] : [0.5, 0.5]), 1); } catch (e) {}
+        }
+        return list.length;
+    },
+    read: function () { var list = cpChosen('v'), rows = cpReadFx(list[list.length - 1]); if (!rows.length) cpFail('The clip has no effects to keep yet.'); return rows; },
+    dress: function (d) {
+        var list = cpChosen('v'), i, j, gone = [], one;
+        for (i = 0; i < list.length; i++) { one = cpPutFx(CP_AE ? null : cpSeq(), list[i], d.rows); if (!i) gone = one; }
+        return [list.length, gone];
+    },
+    ffx: function (d) {
+        if (!CP_AE) cpFail('These presets are for After Effects.');
+        var list = cpChosen(''), c = cpComp(), i, j, f = new File(d.path);
+        for (i = 0; i < list.length; i++) { for (j = 1; j <= c.numLayers; j++) c.layer(j).selected = false; list[i].selected = true; list[i].applyPreset(f); } // it goes on every selected layer, whichever one is asked
+        for (i = 0; i < list.length; i++) list[i].selected = true;
+        return list.length;
+    },
+
+    // Notes on the timeline from the check: [[seconds, words]]. Without a list the old ones only go away
+    marks: function (d) {
+        var i, m, all = [];
+        if (CP_AE) {
+            var p = cpComp().markerProperty;
+            for (i = p.numKeys; i > 0; i--) if (p.keyValue(i).comment.indexOf('Check: ') === 0) p.removeKey(i);
+            for (i = 0; d.list && i < d.list.length; i++) p.setValueAtTime(d.list[i][0], new MarkerValue('Check: ' + d.list[i][1]));
+            return 0;
+        }
+        var s = cpSeq().markers;
+        for (m = s.numMarkers ? s.getFirstMarker() : null; m; m = s.getNextMarker(m)) if (m.name.indexOf('Check: ') === 0) all.push(m);
+        for (i = 0; i < all.length; i++) s.deleteMarker(all[i]);
+        for (i = 0; d.list && i < d.list.length; i++) { m = s.createMarker(d.list[i][0]); m.name = 'Check: ' + d.list[i][1]; m.setColorByIndex(1); }
+        return all.length;
+    },
+    gap: function (d) { cpLater(d.to, (CP_AE ? d.to : cpSnap(cpSeq(), d.to)) * -1 + (CP_AE ? d.from : cpSnap(cpSeq(), d.from))); return 0; },
+
+    // The same edit in another shape. The original stays as it is
+    frame: function (d) {
+        var i;
+        if (!CP_AE) {
+            var s = cpSeq(), n = s.autoReframeSequence(d.w, d.h, 'default', s.name + ' ' + d.w + 'x' + d.h, false);
+            if (!n) cpFail('Premiere Pro did not make the new sequence. Try Sequence > Auto Reframe Sequence.');
+            return n.name;
+        }
+        var from = cpComp(), c = from.duplicate(), W = from.width, H = from.height, tall = Math.min(W, H), nul, f, l;
+        c.name = from.name + ' ' + d.w + 'x' + d.h;
+        c.width = Math.round((d.w > d.h ? tall * d.w / d.h : tall) / 2) * 2; c.height = Math.round((d.w > d.h ? tall : tall * d.h / d.w) / 2) * 2;
+        f = Math.max(c.width / W, c.height / H) * 100;
+        nul = c.layers.addNull(c.duration); nul.name = 'Reframe'; nul = nul.property('ADBE Transform Group');
+        nul.property('ADBE Anchor Point').setValue([0, 0]); nul.property('ADBE Position').setValue([W / 2, H / 2]);
+        for (i = 2; i <= c.numLayers; i++) { l = c.layer(i); if (!l.parent && !(l instanceof CameraLayer) && !(l instanceof LightLayer)) { var lock = l.locked; l.locked = false; l.parent = c.layer(1); l.locked = lock; } }
+        nul.property('ADBE Position').setValue([c.width / 2, c.height / 2]); nul.property('ADBE Scale').setValue([f, f]);
+        c.openInViewer();
+        return c.name;
+    },
+    // Files that no timeline uses go into a folder. Nothing is deleted
+    tidy: function () {
+        var i, j, n = 0, list = [], it;
+        if (CP_AE) {
+            for (i = 1; i <= app.project.numItems; i++) { it = app.project.item(i); if (it instanceof FootageItem && !it.usedIn.length && it.parentFolder.name !== 'Unused') list.push(it); }
+            if (list.length) it = cpFolder('Unused');
+            for (i = 0; i < list.length; i++) list[i].parentFolder = it;
+            return list.length;
+        }
+        var used = {}, all = app.project.sequences, bin = null, root = app.project.rootItem;
+        for (i = 0; i < all.numSequences; i++) { it = cpEvery(all[i], true); for (j = 0; j < it.length; j++) if (it[j].clip.projectItem) used['i' + it[j].clip.projectItem.nodeId] = 1; }
+        function look(folder) {
+            for (var k = 0; k < folder.children.numItems; k++) {
+                var x = folder.children[k];
+                if (x.type === ProjectItemType.BIN) { if (x.name === 'Unused') bin = bin || x; else look(x); }
+                else if (!used['i' + x.nodeId] && !(x.isSequence && x.isSequence())) list.push(x);
+            }
+        }
+        look(root);
+        if (list.length && !bin) bin = root.createBin('Unused');
+        for (i = 0; i < list.length; i++) list[i].moveBin(bin);
+        return list.length;
+    },
+    purge: function () { if (!CP_AE) cpFail('Premiere Pro has no script call for this. Use Edit > Preferences > Media Cache.'); app.purge(PurgeTarget.ALL_CACHES); return 1; }
+};
+function cpFxOf(clip, n) { // the nth effect, not counting Motion, Opacity and Volume
+    for (var i = 0; i < clip.components.numItems; i++) if (!/^(AE\.ADBE (Motion|Opacity)|Internal .*)$/.test(clip.components[i].matchName)) { if (!n) return clip.components[i]; n--; }
+    return null;
 }

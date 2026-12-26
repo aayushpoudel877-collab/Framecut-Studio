@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>Sounds and Photos</title>
+<link rel="stylesheet" href="panel.css">
+<body>
+<p id="status" role="status" hidden><span></span><progress max="1"></progress><button id="cancel">Cancel</button></p>
+<main>
+  <section id="work">
+    <div role="tablist" aria-label="Sounds and photos">
+      <button role="tab" id="tab-sounds" aria-controls="sounds" aria-selected="true">Sounds</button>
+      <button role="tab" id="tab-auto" aria-controls="auto" aria-selected="false" tabindex="-1">Auto sounds</button>
+      <button role="tab" id="tab-photos" aria-controls="photos" aria-selected="false" tabindex="-1">Photos</button>
+    </div>
+    <div id="sounds" role="tabpanel" aria-labelledby="tab-sounds">
+      <form id="find" class="row find">
+        <input type="search" id="words-s" placeholder="Search, for example whoosh or rain" aria-label="Search sounds">
+        <button id="online" type="submit">Search online</button>
+        <button id="make" type="button">Make this sound</button>
+      </form>
+      <div id="kinds" class="cats" role="group" aria-label="Filter sounds"></div>
+      <div id="folders" class="own"><button id="folder">Add your sound folder</button><button id="file">Add sound files</button></div>
+      <p id="none" class="empty" hidden></p>
+      <div id="list"></div>
+      <button id="more" hidden>Show more</button>
+    </div>
+    <div id="auto" role="tabpanel" aria-labelledby="tab-auto" hidden>
+      <div class="row find">
+        <label>Feel <select id="feel"></select></label>
+        <label>How many <select id="amount"><option>Few</option><option selected>Normal</option><option>Many</option></select></label>
+        <label><input type="checkbox" id="duck" checked> Quieter while someone talks</label>
+        <button id="look" class="main">Find the moments</button>
+      </div>
+      <p id="how" class="empty">Finds the cuts, the moments when text or graphics come in, and fast movement on your timeline. You get a list to check before anything is added. It all happens on this PC, by fixed rules.</p>
+      <div id="moments"></div>
+    </div>
+    <div id="photos" role="tabpanel" aria-labelledby="tab-photos" hidden>
+      <form id="seek" class="row find">
+        <input type="search" id="words-p" placeholder="Search in English, for example mountain" aria-label="Search photos">
+        <label>Licence <select id="licence"><option value="free">No credit needed</option><option value="by">Credit needed too</option></select></label>
+        <label>Shape <select id="form"><option value="">Any</option><option value="tall">Tall</option><option value="wide">Wide</option><option value="square">Square</option></select></label>
+        <button type="submit" class="main">Search</button>
+      </form>
+      <p id="about" class="empty">Free photos from Openverse and Wikimedia Commons. No account is needed. Only the words you search for are sent.</p>
+      <div id="shots"></div>
+    </div>
+  </section>
+</main>
+<footer id="options">
+  <label class="on-sounds">Volume <input type="range" id="volume" min="-24" max="6" step="1" value="0"><output id="db">0 dB</output></label>
+  <label class="on-sounds">At the playhead <select id="line"><option value="start">Its start</option><option value="peak">Its loudest moment</option></select></label>
+  <label class="on-photos">Seconds <input type="number" id="seconds" min="0.5" max="60" step="0.5" value="4"></label>
+  <label class="on-photos">Size <select id="fit"><option value="fill">Fill the frame</option><option value="all">Whole photo</option><option value="small">Small, in the middle</option></select></label>
+  <label class="on-sounds on-auto" id="tracks">Track <select id="track"><option value="0">First free</option><option value="1">A2 or lower</option><option value="2">A3 or lower</option><option value="3">A4 or lower</option></select></label>
+  <button id="add-photo" class="main on-photos" disabled>Add at playhead</button>
+  <button id="add-auto" class="main on-auto" disabled>Add the sounds</button>
+</footer>
+<script src="script.js"></script>
+<script src="common.js"></script>
+<script src="media.js"></script>
+<script src="wall.js"></script>
+<script src="foley.js"></script>
+<script src="online.js"></script>
+<script src="library.js"></script>
+</body>
+</html>

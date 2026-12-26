@@ -1,35 +1,39 @@
 # Caption Panel for Premiere Pro and After Effects
 
-Ten panels that work in both apps on Windows:
+Twelve panels that work in both apps on Windows:
 
 - **Reel Editor** turns a raw talking video and its transcript into a finished reel, in ten styles: big words behind the head, cards, counters, icons, your pictures, zooms, music, sound effects and a last card with your contact details.
 - **Auto Edit** turns your clips or photos into a finished reel from 18 templates: it finds the best moments, cuts them to your song, and adds transitions, speed ramps, grade, sounds and captions.
-- **Caption Panel** listens to your timeline and makes animated captions, word by word, in 44 styles. It understands Nepali, Hindi, English and about 95 other languages. You can paste your own script, change every colour, add emoji, and put the words behind the person.
-- **Transitions and Sounds** adds 42 transitions, each with a matching sound, and has 95 sound effects.
-- **Effects** adds 72 effects: flashes, shakes, light leaks, VHS, grain, snow and frames, plus 21 movements that slide, pop, spin or float a single clip or logo. In After Effects it also has 22 animations that move your text letter by letter.
-- **Animated Graphics** adds 67 graphics you type your own words and numbers into: graphs that rise, fall or move up and down, counters, titles, lower thirds, arrows and pop-ups.
+- **Caption Panel** listens to your timeline and makes animated captions, word by word, in 44 styles. It understands Nepali, Hindi, English and about 95 other languages. You can paste your own script, change every colour or take the colours from your logo, add emoji, and put the words behind the person.
+- **Transitions** adds 156 transitions, each with a matching sound: camera moves, light, liquid, paper, 3D, wipes and blends.
+- **Effects** adds 136 effects: hyperlapse, speed ramps, grids, flashes, shakes, light leaks, VHS, snow and frames, plus 21 movements that slide, pop, spin or float a single clip or logo. In After Effects it also has 22 animations that move your text letter by letter.
+- **Animated Graphics** adds 287 graphics you type your own words and numbers into: graphs that rise, fall or move up and down, counters, titles, paper cut letters, a highlighted page, maps, flags, posts, chats, arrows and pop-ups.
+- **Sounds and Photos** has 266 sounds, finds free sounds and photos online, makes a sound from your description, and places sounds on your edit by itself.
 - **3D Carousel** turns your photos and videos into moving 3D cards, in 53 layouts.
-- **Auto Cutout** cuts out a person, pet or product in one click and has 70 looks: new backgrounds, outlines, clones, freeze frames, holograms and burns.
+- **Auto Cutout** cuts out a person, pet or product in one click and has 97 looks: new backgrounds, outlines, clones, words behind the person, contrast motion, crowd reveal, holograms and burns.
 - **Glass and Shapes** puts one of 56 looks on a shape you draw: liquid glass, frosted glass, neon borders, gold, magnifiers, blurs and picture frames.
 - **Colour Grade** checks every frame of a clip, corrects each shot, and adds one of 14 looks.
+- **Toolbox** has the small jobs of editing as buttons: position and anchor, speed, freeze frame, J and L cuts, nesting, quick effects, a check for mistakes, and copies in other shapes.
 
-The buttons at the top of every panel open the other nine.
+The buttons at the top of every panel open the other eleven.
 
-Everything runs on your computer. There is no account, no limit and no AI assistant: rules in the code choose the cuts, words, graphics and sounds. Two jobs use a small model on your PC. One finds the person in a picture, and you can switch **Behind the person** off. The other listens to speech, and you can use **Fit my script to the voice, no AI** instead. The internet is only needed for the install, for a speech model you did not download then, and for the first use of the pet and product finder (44 MB).
+Everything runs on your computer. There is no account, no limit and no AI assistant: rules in the code choose the cuts, words, graphics and sounds. Two jobs use a small model on your PC. One finds the person in a picture, and you can switch **Behind the person** off. The other listens to speech, and you can use **Fit my script to the voice, no AI** instead. The internet is only needed for the install, for a speech model you did not download then, for the first use of the pet and product finder (44 MB), and when you press a search button in **Sounds and Photos**. A search sends the words you typed to Openverse and Wikimedia Commons. Your videos, sounds and transcripts stay on your PC.
 
 ![Reel Editor](docs/reel.png)
 ![The Caption Panel](docs/captions.png)
-![Transitions and Sounds](docs/transitions.png)
+![Transitions](docs/transitions.png)
 ![Auto Edit](docs/auto-edit.png)
 ![Effects](docs/effects.png)
 ![Text animations in After Effects](docs/text.png)
 ![Animated Graphics](docs/graphics.png)
+![Sounds and Photos](docs/library.png)
 ![3D Carousel](docs/carousel.png)
 ![Auto Cutout](docs/cutout.png)
 ![Glass and Shapes](docs/shapes.png)
 ![Colour Grade](docs/grade.png)
+![Toolbox](docs/tools.png)
 
-> **Status:** tested outside Adobe, against stand-ins for both apps. It has not been run inside Premiere Pro or After Effects yet. Try it on a copy of a project first, and use Undo if something looks wrong.
+> **Status:** every panel was tested against stand-ins for both apps. What the panels do in After Effects was then repeated in the real After Effects 2025, by script, without its window. In the real Premiere Pro, only the Reel Editor of the version before this one has been used so far. Try it on a copy of a project first, and use Undo if something looks wrong.
 
 ## Install
 
@@ -39,7 +43,7 @@ You need Windows 10 or 11, and Premiere Pro or After Effects 2022 or newer.
 2. Right-click the ZIP and choose **Extract All**. Don't run the installer from inside the ZIP.
 3. Close Premiere Pro and After Effects.
 4. Open the extracted folder and double-click **Install.bat**. If Windows shows a blue warning, press **More info**, then **Run anyway**.
-5. Wait a few minutes. The first install downloads two free tools, the person finder and the script fitter.
+5. Wait a few minutes. The first install downloads two free tools, the person finder, the script fitter and the sound maker.
 6. At the end it asks if you want a speech model now. Type `1` for Nepali, or press **Enter** to skip it. If you skip it, the panel downloads one the first time you make captions without a script.
 7. When you see the green "Done" line, press any key to close the window.
 
@@ -48,7 +52,7 @@ The installer:
 - copies the panels to `%APPDATA%\Adobe\CEP\extensions\com.captionpanel`
 - installs the 26 caption fonts for your Windows user
 - installs [ffmpeg](https://ffmpeg.org) and [uv](https://docs.astral.sh/uv/) if you don't have them
-- downloads the person finder and the script fitter (about 200 MB together), so that both work without internet
+- downloads the person finder, the script fitter and the sound maker (about 300 MB together), so that they work without internet
 - downloads a speech model if you ask for one (0.5 to 1.6 GB), so that captions work without internet too
 - turns on Adobe's `PlayerDebugMode` setting. Adobe apps normally load only panels signed for their store, and this setting allows others too. It applies to every panel, so only install panels you trust.
 
@@ -61,13 +65,12 @@ The installer:
 ### Open it in After Effects
 
 1. Start After Effects and open a project.
-2. Choose **Edit > Preferences > Scripting & Expressions** and turn on **Allow Scripts to Write Files and Access Network**.
-3. For Nepali or Hindi text, choose **Edit > Preferences > Type**, set the text engine to **South Asian and Middle Eastern**, and restart. Without this the letters come out broken.
-4. Choose **Window > Extensions**, then the panel you want.
+2. For Nepali or Hindi text, choose **Edit > Preferences > Type**, set the text engine to **South Asian and Middle Eastern**, and restart. Without this the letters come out broken.
+3. Choose **Window > Extensions**, then the panel you want.
 
 ## Find a look quickly
 
-Eight of the panels have a row of buttons above their looks. The Reel Editor and Colour Grade don't need one.
+Most panels have a row of buttons above their looks. The Reel Editor, Colour Grade and Toolbox don't need one.
 
 - Press the star next to a look's name to keep it in **Favourites**.
 - **Recent** has the last 12 looks you used. It appears after the first one.
@@ -82,7 +85,7 @@ This is the **Reel Editor**. It is made for one person talking to the camera.
 2. Press **Add raw video**, or **Use my timeline**. Several files are joined in the order you choose them.
 3. In **Transcript**, paste what is said, in the same order, or open a .txt, .srt or .vtt file. Put stars around a word to make it the big one: `this is *free*`.
 4. In **Style**, pick one of the ten styles. You can change its colours under the preview.
-5. In **Pictures and brand**, add pictures and videos to show, your logo and your contact details. You can leave all of this empty.
+5. In **Pictures and brand**, add pictures and videos to show, your logo and your contact details. **Use its colours for this style** gives the style the colours of your logo. You can leave all of this empty.
 6. Press **Make the edit** and watch the result in the panel.
 7. Press **Put on timeline**. You get a new sequence or composition where every shot, every word or graphic, the logo, the voice, the music and the sounds are clips of their own. Your existing timelines are not touched.
 
@@ -92,7 +95,7 @@ To check the edit before it is made, press **Plan the edit**. Every phrase is a 
 
 This is what the panel does by itself:
 
-- It cuts pauses and fillers such as "um", zooms in on some cuts, and keeps the face in place.
+- It cuts silence and fillers such as "um", zooms in on some cuts, and keeps the face in place.
 - It puts words on the chest, a big word behind the head, or a card over the full screen.
 - It counts numbers up, and draws a line when something rises or falls.
 - It builds a list when you name three or more things, and step cards for "first", "second" and "then".
@@ -115,12 +118,15 @@ This is what the panel does by itself:
 | Orange and sky glow | Two colours with a glow, small app tiles, logo and topic always on screen |
 | Crimson travel | Tall crimson capitals, with pictures of the places you name behind the person |
 
+The finished video should be about as long as yours. Only silence and fillers are cut, and the message at the end says how many seconds that was. To cut nothing, set **Pauses** to **Keep the whole video**.
+
 Good to know:
 
+- Paste the transcript whenever you can. Without it the panel listens, and Nepali is often heard wrong. If the message says no words were understood from one time to another, that part stays in the video, but it has no captions until you paste the transcript.
 - The transcript has to match what is said, in the same order. If the message says few words were matched, check that first.
 - If one word comes a little early or late, move its clip on the timeline.
 - The movement and colour are part of each shot, so to change them, make the edit again.
-- On a laptop with built-in graphics, a 47-second video took about 3 minutes to make.
+- On a laptop with built-in graphics, a 47-second video took 3 to 4 minutes to make. Without a transcript, listening took another 3 to 4.
 
 ## Make a reel with Auto Edit
 
@@ -139,11 +145,11 @@ The finished video is also saved as an MP4, in the `Auto-edit` folder next to yo
 | Photos (3 or more) | Photo dump, Photo in a photo, Year recap |
 | Talking | Bold business, High energy, Clean talk, Documentary talk |
 
-Talking templates cut the pauses and fillers such as "um", zoom in on some cuts, and add captions. Set the language first, and check the captions before you post. To correct a word, delete the Captions clip and make new ones with the Caption Panel.
+Talking templates cut silence and fillers such as "um", zoom in on some cuts, and add captions. Set the language first, and check the captions before you post. To correct a word, delete the Captions clip and make new ones with the Caption Panel.
 
 Slow motion looks best with footage filmed at 60 frames a second or more. The movement and colour are part of each shot, so to change them, make the edit again.
 
-To use your own words, open **Use my own script** and paste it before you press **Make my edit**. The captions then use your exact spelling, and the pauses are still cut. Choose **Whole talk** under Length to keep everything. **Captions** can go behind the person here too.
+To use your own words, open **Use my own script** and paste it before you press **Make my edit**. The captions then use your exact spelling, and the pauses are still cut. Choose **Whole talk** under Length to use all of the talk, and set **Pauses** to **Keep the whole video** to cut nothing. **Captions** can go behind the person here too.
 
 ## Make captions
 
@@ -158,10 +164,18 @@ To use your own words, open **Use my own script** and paste it before you press 
 |---|---|---|
 | Premiere Pro | Styled clip | A see-through video on a track above your footage. It looks the same as the preview. **Change clip** opens it again. |
 | Premiere Pro | Plain caption track | Premiere Pro's own captions, which you can edit but which have no style. |
-| After Effects | Editable text layers | A composition with one text layer per word. Letter-by-letter movements become whole-word movements here, and Echo, Shine and Neon look simpler than the preview. |
+| After Effects | Editable text layers | A composition with one text layer per word. They are simpler than the preview: letters move as whole words, metal colours have two shades, and there are no echo lines and no emoji. |
 | After Effects | Finished clip | The same see-through video as in Premiere Pro. |
 
 Styled clips are saved in a `Captions` folder next to your project. Keep that folder with the project. A minute of vertical video takes roughly 400 MB.
+
+### Take the colours from your logo
+
+1. Press **Colours from my logo** under the preview, and choose a png, jpg, webp or svg file.
+2. **Best for each word** gives the main words a gradient, numbers and names a plain colour, and short words a stroke. Words over a bright or busy picture get a stroke too, so that they can be read. You can also choose **Gradient on all**, **Plain on all** or **Stroke on all**.
+3. To change one word, click it in **Words** and pick a **Logo colour**.
+
+The glow, shine and depth of the style stay. A black, white or grey logo gives white, silver and black. **Stop using my logo** brings the old colours back.
 
 ### Use your own script
 
@@ -196,16 +210,45 @@ In **Adjust**, set **Depth** to **Key word behind the person** or **All words be
 
 1. Put the playhead near a cut. In Premiere Pro the two clips must touch on the same track. In After Effects one layer must end where the next one starts.
 2. Hover over a transition to see it move. Click it to see it large and hear its sound.
-3. Set the length, colours and sound.
+3. Set the length, direction, colours and sound.
 4. Choose **Cut nearest the playhead** or **Every cut**, then press **Add transition**.
 
-**Camera** transitions move the footage. In Premiere Pro they add Motion keyframes to the two clips, and they skip clips that already have some. In After Effects they add an adjustment layer. All the others put a short see-through clip over the cut.
+**Camera** transitions move the footage. In Premiere Pro they add Motion keyframes to the two clips, and they skip clips that already have keyframes at the cut. In After Effects they add an adjustment layer. All the others put a short clip over the cut.
+
+| Group | Examples |
+|---|---|
+| Camera, Light, Digital | Whips, zooms, spins, light leaks, film burns, glitches |
+| Liquid | Cartoon, neon, glossy and seamless liquid that flows, drips, splashes or swirls |
+| Seamless | Push, film roll, zoom through, spin through, pixel stretch |
+| 3D and paper | Cube, flip card, doors, page turn, folding paper, torn in half |
+| Slides, Shapes, Wipes, Colour bands | Bars, circles, stripes and clean wipes |
+| Blends, Texture | Paint strokes, ink, smoke, burn through |
+
+**Seamless**, **3D and paper**, **Wipes** and **Blends** show both of your clips, so they are drawn from your footage and take a little longer. If you change the footage at the cut afterwards, open the transition with **Change clip** and press **Update clip**.
 
 Clips shorter than the transition are skipped, and the panel tells you how many.
 
-## Add sounds
+## Add sounds and photos
 
-Open the **Sounds** tab, press **Play** to listen, and **Add at playhead** to use one. Sounds go on a free audio track, so your voice track is not touched.
+Open **Sounds and Photos**. Everything it adds goes on a free track, so your own tracks are not touched.
+
+**Sounds**
+
+1. Press **Play** to listen, and **Add** to put a sound at the playhead. Set **At the playhead** to **Its loudest moment** when a hit has to land exactly there.
+2. **Add your sound folder** and **Add sound files** show your own sounds in the same list.
+3. **Search online** looks for free sounds.
+4. **Make this sound** makes a new one from a few English words, such as `heavy metal door slam`. It runs on your PC.
+
+**Auto sounds**
+
+1. Choose the **Feel** and **How many**, and press **Find the moments**. The panel looks at the cuts, graphics and movement on your timeline.
+2. Listen, change or untick what you don't want, then press **Add the sounds**.
+
+**Photos** finds free pictures and puts one at the playhead. Search in English, because it finds the most.
+
+- Files are saved in a `Sounds and photos` folder next to your project. When a licence asks for a credit, the line to paste in your description is in `Credits.txt` in that folder.
+- Openverse allows about ten searches a day without an account. After that the panel searches Wikimedia Commons only.
+- Check the licence page of a file before you use it in paid work.
 
 ## Add effects
 
@@ -216,6 +259,10 @@ Open the **Sounds** tab, press **Play** to listen, and **Add at playhead** to us
 **Movement** effects add Motion keyframes in Premiere Pro, and an adjustment layer in After Effects. **App effects** use the app's own effect. In Premiere Pro they go on the whole clip.
 
 **Clip in**, **Clip out** and **Clip moving** move one clip over the others, such as a logo or a photo. In After Effects they move the selected layer. In Premiere Pro they move the top clip at the playhead. For an exit, put the playhead where it should start leaving. One clip can have both an entrance and an exit.
+
+**Speed** effects are Hyperlapse, Time-lapse, Light trails, four speed ramps, Slow motion, Fast forward, Rewind and Boomerang. They make a new clip above yours, and yours stays as it is. They need enough footage after the playhead, and the sound under them does not change speed. Hyperlapse looks best on a shot where the camera moves forward.
+
+**Grid** has grids, walls of screens, puzzles and mirrors. **Picture** changes the whole picture: glass shatter, page peel, fluted glass, fisheye, LED wall and more. **Echo and delay** leaves trails behind movement.
 
 Strobe, police light and lightning effects flash quickly. Warn viewers, because flashing can trigger seizures in people with photosensitive epilepsy.
 
@@ -237,6 +284,14 @@ Nepali and Hindi text moves word by word, because the joined letters would come 
 3. Set the length, size, place, colours and font, then press **Add at playhead**.
 
 Numbers are written the way you type them: `Rs. 1,25,000` counts up with the same commas, and Nepali digits stay Nepali. The clips are saved in a `Graphics` folder next to your project.
+
+- **Paper** has Paper cut letters, Torn paper strips, Paper highlight, Newspaper headline, Word match cut and more. They work with any text, in English or Nepali. For **Paper highlight**, type the text, then the words to mark.
+- **Maps** has a zoom to a place, a travel route, a spinning globe, countries that light up and the 77 districts of Nepal. Type place names in English or Nepali.
+- **Icons**: type a word such as `rocket`, a company name such as `Instagram`, or an emoji. In lists, write `icon name: your words` on each line.
+- **Posts and stories**, **Screens** and **Titles** have some graphics that hold your own photo or video.
+- Put stars around a word to make it stand out, where the graphic says so: `study in *Malta*`.
+
+Nepal is drawn with its official map of 2020. Other borders follow who controls the land today, and some countries draw them differently. Check the map before you post a video about a border. See [data/CREDITS.md](data/CREDITS.md).
 
 ### Use templates you already have
 
@@ -284,6 +339,9 @@ The far cards pass behind the person and the near cards pass in front. The ring 
 | Background | Removes the background, blurs it, takes out its colour, or puts a colour, your own picture or a moving pattern there |
 | Outline | A sticker edge, neon, fire, torn paper, scribbles or a shadow around the body |
 | Person | Echo trail, clones, freeze frame, hologram, gold, comic, burn in and burn away |
+| Words | Your words around the person, behind the head, on the wall, along the outline, or fixed to them |
+| Time | Contrast motion (the person moves at normal speed while the world races), slow or frozen person, frozen world |
+| Crowd | Crowd reveal, a crowd of copies behind the person, or one clear person in a blurred crowd |
 | Next clip | The person from the next clip slides, pops, zooms or swings in just before the cut |
 
 You get a see-through clip above your own. Keep your clip where it is, unless the look is **Remove background**: that one switches your clip off, so that you can put any background below.
@@ -340,6 +398,27 @@ The panel corrects white balance, brightness, contrast and colour strength for e
 
 The graded clip goes directly above the original and follows its position, size and rotation. Delete it to go back. Effects, masks and opacity on the original are not copied. Grade before you add transitions and effects, so that they apply to the graded picture. Photos and clips with changed speed are skipped.
 
+## Use the Toolbox
+
+Select one or more clips, or put the playhead on one. Then press a button.
+
+| Part | What it does |
+|---|---|
+| Position and size | Types exact numbers, or sets keyframes with the diamond buttons |
+| Anchor and place | Moves the anchor point, lines up, fits, fills and flips |
+| Time | Staggers clips, changes speed, plays backwards, freezes a frame, cuts at scene changes, lines up two recordings by their sound |
+| Sound across a cut | J cuts and L cuts |
+| Nests | Nests clips together or one by one, opens a nest again, makes a true copy |
+| New layer | Text, adjustment layer, colour, or a picture from the clipboard |
+| Quick effects | 20 effects from the app, one press each |
+| Your effects | Keeps the effects of one clip, to put them on others |
+| Check the edit | Marks black gaps, single flash frames, missing files, and sound that stops too early or late |
+| Another shape | Makes a copy in 9:16, 4:5, 1:1 or 16:9 |
+| Project | Puts unused files in a folder. Nothing is deleted. |
+
+- J cuts and L cuts are only in Premiere Pro. Using an .ffx preset file and freeing memory are only in After Effects.
+- Premiere Pro does not let panels make its own text layers, so **Text** opens **Animated Graphics** there.
+
 ## If something goes wrong
 
 When a message is red, press **Copy details** beside it and paste the text where you ask for help. It has the version, the app, the message and the place in the code. It is only copied, never sent, and your Windows user name is left out.
@@ -349,11 +428,14 @@ When a message is red, press **Copy details** beside it and paste the text where
 | The panel is not in the menu | Restart the app. Then run Install.bat again. If it is still missing, copy the folder `%APPDATA%\Adobe\CEP\extensions\com.captionpanel` into `C:\Program Files (x86)\Common Files\Adobe\CEP\extensions`. |
 | "ffmpeg was not found" or "uv was not found" | Run Install.bat again. |
 | "It is in front, because the person could not be found" | The message ends with the reason. Put the playhead over a clip with a person in it. If the person finder is missing, run Install.bat again with internet. |
+| The reel is much shorter than the video | Read the message under the preview: it says how much was cut. Set **Pauses** to **Keep the whole video**, or paste the transcript. |
+| "No words were understood from ..." | Paste the transcript. The video is complete, only the captions of that part are missing. |
+| A file "was not found" | It was moved, renamed or deleted. Put it back, or relink it in the app. |
 | "Few words were matched" | Check that the script follows what is really said, in the same order, and that no music is louder than the voice. |
 | "No sound found" | Unmute the voice track. |
 | "The sound is inside nested or offline clips" | Open the nested sequence and make the captions there, or relink the missing files. |
 | Nepali words are wrong | Use **Best**, set the language to Nepali, and correct the rest in **Words**. |
-| Nepali letters look broken in After Effects | See step 3 under "Open it in After Effects". |
+| Nepali letters look broken in After Effects | See step 2 under "Open it in After Effects". |
 | After Effects uses the wrong font | Restart After Effects after installing. |
 | The captions have dark or white edges in Premiere Pro | Right-click the clip in the Project panel, choose **Modify > Interpret Footage**, and set the alpha to straight. |
 
@@ -362,24 +444,28 @@ To update, download the ZIP again and run Install.bat. To remove the panels, del
 ## Good to know
 
 - Adobe plans to turn off this type of panel by default in December 2028. Before then it will need a rewrite as a UXP plugin.
-- Speed ramps are only in Auto Edit, because Premiere Pro does not let panels change time remapping on your own clips.
+- Speed ramps are made as new clips, because Premiere Pro does not let panels change time remapping on your own clips.
 - The Reel Editor comes with ten free music tracks. For other songs, use ones you have a licence for, or add a trending sound in the app when you post.
 - The colour grade is automatic. It is a good start, but a difficult scene can still need your own corrections.
 
 ## Licences
 
-The fonts are open source (SIL OFL or Apache 2.0), with each licence in `fonts/`. The sounds and the music are CC0, which means free for any use. Their sources are in [sounds/CREDITS.md](sounds/CREDITS.md) and [music/CREDITS.md](music/CREDITS.md). The icons are from [Lucide](https://lucide.dev) (ISC, see `LICENSE-lucide.txt`) and [Simple Icons](https://simpleicons.org) (CC0). App logos belong to their owners. The emoji come from the emoji font in Windows.
+The fonts are open source (SIL OFL or Apache 2.0), with each licence in `fonts/`. The sounds and the music are CC0, which means free for any use. Their sources are in [sounds/CREDITS.md](sounds/CREDITS.md) and [music/CREDITS.md](music/CREDITS.md). The icons are from [Lucide](https://lucide.dev) (ISC, see `LICENSE-lucide.txt`) and [Simple Icons](https://simpleicons.org) (CC0). App logos belong to their owners. The maps, flags and places are listed in [data/CREDITS.md](data/CREDITS.md). The emoji come from the emoji font in Windows.
 
-The installer downloads these, and they are not part of this repository: [Robust Video Matting](https://github.com/PeterL1n/RobustVideoMatting) (GPL-3.0) and [U-2-Net](https://github.com/xuebinqin/U-2-Net) (Apache 2.0, from the [rembg](https://github.com/danielgatis/rembg) project) find the person, and [eSpeak NG](https://github.com/espeak-ng/espeak-ng) (GPL-3.0) reads the script.
+The installer downloads these, and they are not part of this repository: [Robust Video Matting](https://github.com/PeterL1n/RobustVideoMatting) (GPL-3.0) and [U-2-Net](https://github.com/xuebinqin/U-2-Net) (Apache 2.0, from the [rembg](https://github.com/danielgatis/rembg) project) find the person, and [eSpeak NG](https://github.com/espeak-ng/espeak-ng) (GPL-3.0) reads the script, and [Earshot](https://github.com/Leonxlnx/earshot) (MIT) makes sounds.
 
 ## For developers
 
 ```
 node test/check.js                                    # logic, data and host scripts
 node test/shapes-check.js                             # every shape look and cutout, built in a stand-in for After Effects
+node test/tools-check.js                              # the Toolbox, in stand-ins for both apps
+npx electron test/transitions-check.js                # every transition, drawn
 npx electron test/reel-check.js                       # every kind of moment in the ten Reel Editor styles
 npx electron test/shell.js PPRO video.mp4 out         # Caption Panel outside Adobe (or AEFT)
-npx electron test/shell.js PPRO video.mp4 out fx.html # or another page: reel, auto, effects, graphics, carousel, cutout, shapes, grade
+npx electron test/shell.js PPRO video.mp4 out fx.html # or another page: reel, auto, effects, graphics, carousel, cutout, shapes, grade, library, tools
 ```
+
+For several clips, write them as `"a.mp4|b.mp4"`. Set `CALLS=folder` to record what a panel asks the app to do.
 
 Open `test/gallery.html`, `test/transitions.html`, `test/effects.html` and `test/graphics.html` (`?g`, `?c` or `?s`) in a browser to see everything at once. They need a local web server, for example `npx serve`.

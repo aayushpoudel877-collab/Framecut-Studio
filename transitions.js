@@ -1,4 +1,4 @@
-// Transitions. Two kinds, both centred on the cut (p = 0 start, 0.5 the cut, 1 end):
+// Transitions. Two kinds here (a third, that shows both clips at once, is in transitions-more.js), all centred on the cut (p = 0 start, 0.5 the cut, 1 end):
 //   move(p)  -> how the footage itself moves: { s scale, x, y shift (part of the frame), r degrees, b blur (part of the width) }
 //   cover(c) -> a drawing laid over the cut. c: { g canvas, W, H, p, a colour 1, b colour 2 }
 (function (root) {
@@ -49,6 +49,7 @@
     c.g.closePath(); c.g.fill();
   }
   const lerp = (a, b, p) => a + (b - a) * p;
+  const mix = (a, b, p) => '#' + [1, 3, 5].map(i => Math.round(lerp(parseInt(a.slice(i, i + 2), 16), parseInt(b.slice(i, i + 2), 16), p)).toString(16).padStart(2, '0')).join('');
   const straight = () => 0, slant = v => (v - 0.5) * 0.5;
   const wave = (v, s) => Math.sin(v * TAU * 1.5 + s * 2) * 0.07 + Math.sin(v * TAU * 3.2 + s) * 0.03;
   const torn = (v, s) => Math.sin(v * 9 + s * 4) * 0.03 + (rand(Math.round(v * 60) + s * 99) - 0.5) * 0.035;
@@ -131,7 +132,7 @@
     M('Blur through', 'Camera', 0.6, 'whoosh-07', p => ({ s: 1 + peak(p) * 0.12, b: both(peak(p)) * 0.06 })),
 
     C('White flash', 'Light', 0.4, 'click-01', c => wash(c, c.a, Math.pow(peak(c.p, 0.1), 1.6)), '#ffffff'),
-    C('Camera flash', 'Light', 0.5, 'click-09', c => { const f = c.p < 0.5 ? c.p > 0.3 && c.p < 0.38 ? 0.7 : c.p > 0.44 ? 1 : 0 : 1 - out((c.p - 0.5) * 2); wash(c, c.a, f); }, '#ffffff'),
+    C('Camera flash', 'Light', 0.5, 'camera-01', c => { const f = c.p < 0.5 ? c.p > 0.3 && c.p < 0.38 ? 0.7 : c.p > 0.44 ? 1 : 0 : 1 - out((c.p - 0.5) * 2); wash(c, c.a, f); }, '#ffffff'),
     C('Dip to black', 'Light', 0.8, 'whoosh-07', c => wash(c, c.a, both(peak(c.p, 0.1))), '#000000'),
     C('Warm light leak', 'Light', 1, 'transition-01', c => leak(c, '#ff6a00', '#ff2d55', '#ffd28a')),
     C('Pink light leak', 'Light', 1, 'transition-01', c => leak(c, '#ff3da6', '#7a4dff', '#ffd6f0')),
@@ -205,7 +206,7 @@
       wash(c, c.a, Math.pow(k, 6));
     }, '#ffffff'),
 
-    C('Torn paper', 'Texture', 0.9, 'transition-11', c => {
+    C('Torn paper', 'Texture', 0.9, 'paper-01', c => {
       c.g.save(); c.g.shadowColor = 'rgba(0,0,0,.5)'; c.g.shadowBlur = c.W * 0.03;
       sheet(c, '#ffffff', 'right', c.p, torn, 0.02); c.g.restore();
       sheet(c, c.a, 'right', c.p, torn);
@@ -219,7 +220,7 @@
     }, '#0b0b12'),
   ];
 
-  const api = { TRANSITIONS, moveAt, draw: { clamp, rand, lerp, wash, blob, rgba, leak, shape, snow, peak, out, both } };
+  const api = { TRANSITIONS, moveAt, draw: { clamp, rand, lerp, mix, wash, blob, rgba, leak, shape, snow, peak, out, both } };
   root.Transitions = api; // the panel has Node too, so "module" alone does not mean Node
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof window === 'undefined' ? {} : window);

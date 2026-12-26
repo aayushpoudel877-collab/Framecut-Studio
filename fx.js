@@ -3,7 +3,7 @@ let now = 0, colours = {}, wide = false, from = 0;
 const pick = () => T[now];
 
 // ---------- transitions ----------
-const tiles = wall(T.map(t => t.name), (i, g, W, H, sec) => Scenes.show(g, W, H, T[i], sec === null ? (T[i].move ? 0.4 : 0.26) : (sec % (T[i].dur + 0.7) - 0.15) / T[i].dur), i => choose(i, true));
+const tiles = wall(T.map(t => t.name), (i, g, W, H, sec) => Scenes.show(g, W, H, T[i], sec === null ? (T[i].move ? 0.4 : T[i].pair ? 0.45 : 0.26) : (sec % (T[i].dur + 0.7) - 0.15) / T[i].dur), i => choose(i, true));
 filter($('cats'), new Set(T.map(t => t.cat)), n => tiles.forEach((b, i) => { b.hidden = n !== 'All' && T[i].cat !== n; }));
 
 soundMenu();
@@ -14,6 +14,7 @@ function choose(i, loud) {
   tiles.forEach((b, k) => b.setAttribute('aria-pressed', k === i));
   $('length').value = t.dur; $('seconds').textContent = t.dur.toFixed(1) + ' s';
   colours = { a: t.a, b: t.b };
+  $('turn').hidden = !t.dir; if (t.dir) $('way').value = t.dir;
   document.querySelector('.colour').hidden = !t.a;
   if (t.a) $('a').value = t.a;
   $('b').hidden = !t.b;
@@ -33,6 +34,8 @@ function hear() {
   clearTimeout(hear.timer);
   if (wait < 0) play(s, -wait); else hear.timer = setTimeout(() => play(s), wait * 1000);
 }
+const way = () => pick().dir && $('way').value;
+$('way').onchange = () => { from = performance.now(); };
 $('sound').onchange = () => { from = performance.now(); hear(); };
 $('length').oninput = () => { $('seconds').textContent = (+$('length').value).toFixed(1) + ' s'; from = performance.now(); };
 $('a').oninput = () => { colours.a = $('a').value; };
@@ -42,40 +45,10 @@ $('wide').onclick = () => { wide = !wide; $('wide').setAttribute('aria-pressed',
 const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
 function frame(ms) {
   const cv = $('preview'), len = +$('length').value, t = ((ms - from) / 1000) % (LEAD * 2 + len + 0.4);
-  if (!$('moves').hidden) Scenes.show(cv.getContext('2d'), cv.width, cv.height, pick(), still ? 0.35 : (Math.max(t, 0) - LEAD) / len, colours.a, colours.b);
+  Scenes.show(cv.getContext('2d'), cv.width, cv.height, pick(), still ? 0.35 : (Math.max(t, 0) - LEAD) / len, colours.a, colours.b, way());
   animateHover(ms);
   requestAnimationFrame(frame);
 }
-
-// ---------- sounds ----------
-const rows = SOUNDS.map(s => {
-  const r = document.createElement('div'), p = document.createElement('button'), n = document.createElement('span'), l = document.createElement('span'), add = document.createElement('button');
-  r.className = 'sound';
-  p.textContent = 'Play'; p.setAttribute('aria-label', 'Play ' + s.name); p.onclick = () => play(s);
-  n.textContent = s.name; if (s.hint) { const h = document.createElement('small'); h.textContent = s.hint; n.append(h); }
-  l.textContent = s.length.toFixed(2) + ' s';
-  add.textContent = 'Add at playhead'; add.setAttribute('aria-label', `Add ${s.name} at the playhead`);
-  add.onclick = () => busy(async () => {
-    const { head } = await cuts();
-    await files([[path.join(HERE, 'sounds', s.file), head, s.length, 'audio']]);
-    say(`${s.name} added at the playhead.`);
-  });
-  r.append(p, n, l, add);
-  $('list').append(r);
-  return r;
-});
-filter($('kinds'), new Set(SOUNDS.map(s => s.name.replace(/ \d+$/, ''))), n => rows.forEach((r, i) => { r.hidden = n !== 'All' && !SOUNDS[i].name.startsWith(n + ' '); }));
-
-['moves', 'sounds'].forEach((n, i, all) => {
-  const open = focus => all.forEach(k => {
-    const on = k === n, b = $('tab-' + k);
-    b.setAttribute('aria-selected', on); b.tabIndex = on ? 0 : -1; $(k).hidden = !on;
-    $('options').hidden = $('stage').hidden = n === 'sounds';
-    if (on && focus) b.focus();
-  });
-  $('tab-' + n).onclick = () => open();
-  $('tab-' + n).onkeydown = e => { if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') $('tab-' + all[1 - i]).click(), $('tab-' + all[1 - i]).focus(); };
-});
 
 // ---------- add ----------
 async function cuts() {
@@ -90,17 +63,30 @@ function moveKeys(t, info, half) {
   for (let f = 0; f <= n; f++) b.push(key(f, 0.5 + f / n / 2));
   return { a, b };
 }
-async function drawn(t, n, info) {
-  const file = path.join(outFolder(info), stampName(t.name) + '.mov');
-  await writeClip(info, file, 0, n, (g, f) => { g.clearRect(0, 0, info.W, info.H); g.save(); t.cover({ g, W: info.W, H: info.H, p: (f + 0.5) / n, a: colours.a, b: colours.b }); g.restore(); }, 'Drawing the transition');
+// Both clips at every moment of the transition. Each goes on in the part of its file that the cut left out; where there is none, it holds its last or first picture
+async function twoClips(info, cut, n) {
+  const half = Math.floor(n / 2), open = [], reel = async (...a) => { const r = await film(info, ...a); if (r) open.push(r); return r; }, live = await reel(cut - half, n);
+  const early = await reel(cut, 1, {}, [-half, 0]), first = early || await reel(cut, 1), late = await reel(cut - 1, 1, {}, [1, n - half + 1]), held = document.createElement('canvas'); held.width = info.W; held.height = info.H;
+  return {
+    async at(f) {
+      await live.go(f); if (f < half) { await first.go(early ? f : 0); if (f === half - 1 && !late) held.getContext('2d').drawImage(live.pic(0), 0, 0); return { A: live.pic(0), B: first.pic(0) }; }
+      if (late) await late.go(f - half); return { A: late ? late.pic(0) : held, B: live.pic(0) };
+    },
+    close: () => open.forEach(r => r.close()),
+  };
+}
+async function drawn(t, n, info, cut, label = 'Drawing the transition') {
+  const file = fresh(outFolder(info), t.name, '.mov');
+  const both = t.pair && await twoClips(info, cut, n);
+  try { await writeClip(info, file, 0, n, async (g, f) => { const c = Object.assign({ g, W: info.W, H: info.H, p: (f + 0.5) / n, a: colours.a, b: colours.b, dir: way() }, both && await both.at(f)); g.clearRect(0, 0, info.W, info.H); g.save(); (t.pair || t.cover)(c); g.restore(); }, label, !!both); } finally { if (both) both.close(); }
   return file;
 }
 $('add').onclick = () => busy(async () => {
   say('Finding the cuts', null);
   const t = pick(), len = +$('length').value, info = await readTimeline(), long = Math.max(2, Math.round(len * info.fps));
   if (change) { // its middle stays on the cut
-    if (t.move) throw new Error(`${t.name} moves the clips themselves, so it cannot take the place of this one. Pick one from Light, Slides or Shapes, or press Stop changing.`);
-    await startAt(); const was = Math.round(change.length * info.fps); await swap(await drawn(t, long, info), long / info.fps, (Math.floor(was / 2) - Math.floor(long / 2)) / info.fps); return say(added(t.name));
+    if (t.move) throw new Error(`${t.name} moves the clips themselves, so it cannot take the place of this one. Pick one from any other group than Camera, or press Stop changing.`);
+    const was = Math.round(change.length * info.fps), cut = Math.round(await startAt() * info.fps) + Math.floor(was / 2); await swap(await drawn(t, long, info, cut), long / info.fps, (Math.floor(was / 2) - Math.floor(long / 2)) / info.fps); return say(added(t.name));
   }
   const { head, list } = await cuts();
   if (!list.length) throw new Error(info.app === 'AEFT' ? 'No cut found. Put one layer where the other ends, so there is a cut between them.' : 'No cut found. Two clips must touch each other on the same track, with no gap.');
@@ -114,19 +100,18 @@ $('add').onclick = () => busy(async () => {
     fs.writeFileSync(file, JSON.stringify(Object.assign({ name: t.name, cuts: at }, moveKeys(t, info, len / 2))));
     say('Moving the clips', null);
     const [done, kept, plain] = (await host(`cpMove(${JSON.stringify(file)})`)).split('\t').map(Number);
-    if (!done) throw new Error('Nothing was changed: these clips already have Motion keyframes, and adding more would undo yours. Pick a transition from Light, Slides or Shapes instead.');
+    if (!done) throw new Error('Nothing was changed: these clips already have Motion keyframes at the cut, and adding more would undo yours. Pick a transition from any other group than Camera instead.');
     skipped += kept;
     if (plain) note = ' Blur could not be added in this version of Premiere Pro; the movement was.';
   } else {
-    const file = await drawn(t, long, info);
-    at.forEach(c => add.push([file, Math.max(0, Math.round(c * info.fps) - Math.floor(long / 2)) / info.fps, long / info.fps, 'video']));
+    let file = ''; for (const [i, c] of at.entries()) { const cut = Math.round(c * info.fps); if (t.pair || !file) file = await drawn(t, long, info, cut, at.length > 1 && t.pair ? `Drawing transition ${i + 1} of ${at.length}` : undefined); add.push([file, Math.max(0, cut - Math.floor(long / 2)) / info.fps, long / info.fps, 'video']); }
   }
   const s = soundOf($('sound').value);
   if (s) at.forEach(c => add.push([path.join(HERE, 'sounds', s.file), Math.max(0, c - s.peak), s.length, 'audio']));
   say('Placing it on the timeline', null);
   if (add.length) await files(add);
   const count = at.length - (skipped - (wanted.length - fit.length));
-  say(`${t.name} added to ${count === 1 ? '1 cut' : count + ' cuts'}.` + (skipped ? ` ${skipped} skipped: clips too short, or already animated.` : '') + note);
+  say(`${t.name} added to ${count === 1 ? '1 cut' : count + ' cuts'}.` + (skipped ? ` ${skipped} skipped: clips too short, or already animated there.` : '') + note);
 });
 
 changeable(() => ({ name: pick().name, controls: readControls(), colours }), s => { choose(named(T, s.name)); setControls(s.controls); colours = s.colours; });

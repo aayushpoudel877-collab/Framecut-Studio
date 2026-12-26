@@ -758,5 +758,1544 @@
 "hint": "",
 "length": 0.4,
 "peak": 0.1
+},
+{
+"file": "paper-01.wav",
+"cat": "paper",
+"name": "Paper rip",
+"hint": "",
+"words": "tear torn",
+"length": 0.81,
+"peak": 0.24
+},
+{
+"file": "paper-02.wav",
+"cat": "paper",
+"name": "Paper rip, short",
+"hint": "",
+"words": "tear torn",
+"length": 0.58,
+"peak": 0.28
+},
+{
+"file": "paper-03.wav",
+"cat": "paper",
+"name": "Envelope torn open",
+"hint": "",
+"words": "rip letter",
+"length": 1.95,
+"peak": 1.33
+},
+{
+"file": "paper-04.wav",
+"cat": "paper",
+"name": "Page turns",
+"hint": "",
+"words": "book flip",
+"length": 0.98,
+"peak": 0.42
+},
+{
+"file": "paper-05.wav",
+"cat": "paper",
+"name": "Page flick",
+"hint": "",
+"words": "book flip",
+"length": 0.46,
+"peak": 0.22
+},
+{
+"file": "paper-06.wav",
+"cat": "paper",
+"name": "Paper slides",
+"hint": "",
+"words": "swipe",
+"length": 0.32,
+"peak": 0.24
+},
+{
+"file": "paper-07.wav",
+"cat": "paper",
+"name": "Paper crumpled",
+"hint": "",
+"words": "crush",
+"length": 0.88,
+"peak": 0.71
+},
+{
+"file": "paper-08.wav",
+"cat": "paper",
+"name": "Paper ball",
+"hint": "",
+"words": "crush crumple",
+"length": 1.62,
+"peak": 0.38
+},
+{
+"file": "paper-09.wav",
+"cat": "paper",
+"name": "Pencil writes",
+"hint": "",
+"words": "draw sketch",
+"length": 3.0,
+"peak": 2.67
+},
+{
+"file": "paper-10.wav",
+"cat": "paper",
+"name": "Marker writes",
+"hint": "",
+"words": "highlighter pen draw",
+"length": 2.2,
+"peak": 0.64
+},
+{
+"file": "paper-11.wav",
+"cat": "paper",
+"name": "Pen click",
+"hint": "",
+"words": "",
+"length": 0.14,
+"peak": 0.01
+},
+{
+"file": "paper-12.wav",
+"cat": "paper",
+"name": "Rubber stamp",
+"hint": "",
+"words": "seal",
+"length": 0.28,
+"peak": 0.01
+},
+{
+"file": "paper-13.wav",
+"cat": "paper",
+"name": "Stapler",
+"hint": "",
+"words": "",
+"length": 0.33,
+"peak": 0.06
+},
+{
+"file": "paper-14.wav",
+"cat": "paper",
+"name": "Scissors",
+"hint": "",
+"words": "cut",
+"length": 1.26,
+"peak": 0.99
+},
+{
+"file": "paper-15.wav",
+"cat": "paper",
+"name": "Snip",
+"hint": "",
+"words": "cut scissors",
+"length": 0.34,
+"peak": 0.03
+},
+{
+"file": "paper-16.wav",
+"cat": "paper",
+"name": "Sticky tape pulled",
+"hint": "",
+"words": "",
+"length": 2.89,
+"peak": 1.57
+},
+{
+"file": "paper-17.wav",
+"cat": "paper",
+"name": "Tape peeled off",
+"hint": "",
+"words": "",
+"length": 0.89,
+"peak": 0.05
+},
+{
+"file": "paper-18.wav",
+"cat": "paper",
+"name": "Book shuts",
+"hint": "",
+"words": "close",
+"length": 0.31,
+"peak": 0.14
+},
+{
+"file": "paper-19.wav",
+"cat": "paper",
+"name": "Cards shuffled",
+"hint": "",
+"words": "",
+"length": 1.1,
+"peak": 0.98
+},
+{
+"file": "paper-20.wav",
+"cat": "paper",
+"name": "Typewriter",
+"hint": "",
+"words": "type keys",
+"length": 1.83,
+"peak": 1.14
+},
+{
+"file": "camera-01.wav",
+"cat": "camera",
+"name": "Camera shutter",
+"hint": "",
+"words": "photo click",
+"length": 0.32,
+"peak": 0.18
+},
+{
+"file": "camera-02.wav",
+"cat": "camera",
+"name": "Camera shutter, long",
+"hint": "",
+"words": "photo click",
+"length": 0.63,
+"peak": 0.5
+},
+{
+"file": "camera-03.wav",
+"cat": "camera",
+"name": "Camera, big",
+"hint": "",
+"words": "photo click dslr",
+"length": 0.19,
+"peak": 0.04
+},
+{
+"file": "camera-04.wav",
+"cat": "camera",
+"name": "Film camera",
+"hint": "",
+"words": "photo click",
+"length": 0.25,
+"peak": 0.11
+},
+{
+"file": "camera-05.wav",
+"cat": "camera",
+"name": "Clapperboard",
+"hint": "",
+"words": "action movie",
+"length": 0.15,
+"peak": 0.03
+},
+{
+"file": "camera-06.wav",
+"cat": "camera",
+"name": "Tape stops",
+"hint": "",
+"words": "slow down pause",
+"length": 1.27,
+"peak": 0.08
+},
+{
+"file": "camera-07.wav",
+"cat": "camera",
+"name": "Record scratch",
+"hint": "",
+"words": "stop wait what",
+"length": 0.93,
+"peak": 0.81
+},
+{
+"file": "camera-08.wav",
+"cat": "camera",
+"name": "Projector dial",
+"hint": "",
+"words": "",
+"length": 0.4,
+"peak": 0.02
+},
+{
+"file": "cinematic-01.wav",
+"cat": "cinematic",
+"name": "Braam, brass",
+"hint": "",
+"words": "trailer horn movie",
+"length": 2.98,
+"peak": 0.6
+},
+{
+"file": "cinematic-02.wav",
+"cat": "cinematic",
+"name": "Braam, hit",
+"hint": "",
+"words": "trailer horn movie",
+"length": 3.2,
+"peak": 0.04
+},
+{
+"file": "cinematic-03.wav",
+"cat": "cinematic",
+"name": "Braam, swell",
+"hint": "",
+"words": "trailer horn movie",
+"length": 3.2,
+"peak": 0.87
+},
+{
+"file": "cinematic-04.wav",
+"cat": "cinematic",
+"name": "Big reveal",
+"hint": "",
+"words": "logo",
+"length": 0.76,
+"peak": 0.59
+},
+{
+"file": "cinematic-05.wav",
+"cat": "cinematic",
+"name": "Soft reveal",
+"hint": "",
+"words": "logo",
+"length": 1.7,
+"peak": 0.05
+},
+{
+"file": "cinematic-06.wav",
+"cat": "cinematic",
+"name": "Dark drone",
+"hint": "",
+"words": "scary tension horror",
+"length": 3.2,
+"peak": 2.78
+},
+{
+"file": "cinematic-07.wav",
+"cat": "cinematic",
+"name": "Drum roll",
+"hint": "",
+"words": "suspense",
+"length": 2.38,
+"peak": 2.01
+},
+{
+"file": "cinematic-08.wav",
+"cat": "cinematic",
+"name": "Timpani roll",
+"hint": "",
+"words": "suspense orchestra",
+"length": 3.2,
+"peak": 0.09
+},
+{
+"file": "cinematic-09.wav",
+"cat": "cinematic",
+"name": "Timpani hit",
+"hint": "",
+"words": "orchestra",
+"length": 3.2,
+"peak": 0.03
+},
+{
+"file": "cinematic-10.wav",
+"cat": "cinematic",
+"name": "Gong",
+"hint": "",
+"words": "",
+"length": 3.2,
+"peak": 0.48
+},
+{
+"file": "cinematic-11.wav",
+"cat": "cinematic",
+"name": "Heart beating",
+"hint": "",
+"words": "heartbeat suspense",
+"length": 3.2,
+"peak": 0.97
+},
+{
+"file": "cinematic-12.wav",
+"cat": "cinematic",
+"name": "Clock ticking",
+"hint": "",
+"words": "time suspense",
+"length": 1.6,
+"peak": 0.01
+},
+{
+"file": "cinematic-13.wav",
+"cat": "cinematic",
+"name": "Sub drop",
+"hint": "",
+"words": "bass",
+"length": 1.95,
+"peak": 0.34
+},
+{
+"file": "cinematic-14.wav",
+"cat": "cinematic",
+"name": "Sub drop, punch",
+"hint": "",
+"words": "bass",
+"length": 0.6,
+"peak": 0.01
+},
+{
+"file": "impact-13.wav",
+"cat": "impact",
+"name": "Boom, deep",
+"hint": "",
+"words": "bass hit",
+"length": 0.33,
+"peak": 0.12
+},
+{
+"file": "impact-14.wav",
+"cat": "impact",
+"name": "Boom, heavy",
+"hint": "",
+"words": "bass hit",
+"length": 2.02,
+"peak": 0.29
+},
+{
+"file": "impact-15.wav",
+"cat": "impact",
+"name": "Boom, wide",
+"hint": "",
+"words": "bass hit",
+"length": 3.2,
+"peak": 0.13
+},
+{
+"file": "impact-16.wav",
+"cat": "impact",
+"name": "Impact, trailer",
+"hint": "",
+"words": "movie hit",
+"length": 3.2,
+"peak": 0.01
+},
+{
+"file": "impact-17.wav",
+"cat": "impact",
+"name": "Impact, metal",
+"hint": "",
+"words": "movie hit",
+"length": 3.0,
+"peak": 0.02
+},
+{
+"file": "impact-18.wav",
+"cat": "impact",
+"name": "Impact, sucked in",
+"hint": "",
+"words": "movie hit",
+"length": 0.75,
+"peak": 0.46
+},
+{
+"file": "riser-14.wav",
+"cat": "riser",
+"name": "Riser, endless",
+"hint": "",
+"words": "build tension",
+"length": 3.71,
+"peak": 3.67
+},
+{
+"file": "riser-15.wav",
+"cat": "riser",
+"name": "Riser, tension",
+"hint": "",
+"words": "build",
+"length": 2.8,
+"peak": 2.78
+},
+{
+"file": "riser-16.wav",
+"cat": "riser",
+"name": "Riser, rush",
+"hint": "",
+"words": "build",
+"length": 1.76,
+"peak": 1.73
+},
+{
+"file": "riser-17.wav",
+"cat": "riser",
+"name": "Reverse cymbal",
+"hint": "",
+"words": "build swell",
+"length": 0.85,
+"peak": 0.37
+},
+{
+"file": "riser-18.wav",
+"cat": "riser",
+"name": "Riser, reversed air",
+"hint": "",
+"words": "build",
+"length": 1.16,
+"peak": 1.12
+},
+{
+"file": "riser-19.wav",
+"cat": "riser",
+"name": "Falling air",
+"hint": "",
+"words": "down drop",
+"length": 1.7,
+"peak": 0.13
+},
+{
+"file": "riser-20.wav",
+"cat": "riser",
+"name": "Falling synth",
+"hint": "",
+"words": "down drop",
+"length": 2.98,
+"peak": 0.33
+},
+{
+"file": "whoosh-09.wav",
+"cat": "whoosh",
+"name": "Whoosh, long",
+"hint": "",
+"words": "swoosh",
+"length": 2.9,
+"peak": 1.59
+},
+{
+"file": "whoosh-10.wav",
+"cat": "whoosh",
+"name": "Whoosh, passing by",
+"hint": "",
+"words": "swoosh",
+"length": 1.4,
+"peak": 0.65
+},
+{
+"file": "whoosh-11.wav",
+"cat": "whoosh",
+"name": "Whoosh, whip",
+"hint": "",
+"words": "swoosh fast",
+"length": 0.76,
+"peak": 0.11
+},
+{
+"file": "whoosh-12.wav",
+"cat": "whoosh",
+"name": "Whoosh, tight",
+"hint": "",
+"words": "swoosh fast",
+"length": 0.4,
+"peak": 0.15
+},
+{
+"file": "whoosh-13.wav",
+"cat": "whoosh",
+"name": "Whoosh, gust",
+"hint": "",
+"words": "swoosh wind",
+"length": 1.44,
+"peak": 0.54
+},
+{
+"file": "whoosh-14.wav",
+"cat": "whoosh",
+"name": "Whoosh, jet",
+"hint": "",
+"words": "swoosh",
+"length": 1.19,
+"peak": 0.54
+},
+{
+"file": "whoosh-15.wav",
+"cat": "whoosh",
+"name": "Whoosh and thump",
+"hint": "",
+"words": "swoosh hit",
+"length": 0.83,
+"peak": 0.21
+},
+{
+"file": "whoosh-16.wav",
+"cat": "whoosh",
+"name": "Whoosh, cape",
+"hint": "",
+"words": "swoosh cloth",
+"length": 1.09,
+"peak": 0.37
+},
+{
+"file": "glitch-08.wav",
+"cat": "glitch",
+"name": "Glitch, burst",
+"hint": "",
+"words": "digital error",
+"length": 0.45,
+"peak": 0.08
+},
+{
+"file": "glitch-09.wav",
+"cat": "glitch",
+"name": "Glitch, scramble",
+"hint": "",
+"words": "digital error",
+"length": 0.59,
+"peak": 0.3
+},
+{
+"file": "glitch-10.wav",
+"cat": "glitch",
+"name": "Glitch, stutter",
+"hint": "",
+"words": "digital error",
+"length": 0.64,
+"peak": 0.38
+},
+{
+"file": "glitch-11.wav",
+"cat": "glitch",
+"name": "Glitch, dropout",
+"hint": "",
+"words": "digital error",
+"length": 0.74,
+"peak": 0.65
+},
+{
+"file": "scifi-01.wav",
+"cat": "scifi",
+"name": "Laser",
+"hint": "",
+"words": "shoot gun space",
+"length": 0.68,
+"peak": 0.01
+},
+{
+"file": "scifi-02.wav",
+"cat": "scifi",
+"name": "Laser beam",
+"hint": "",
+"words": "space",
+"length": 1.0,
+"peak": 0.72
+},
+{
+"file": "scifi-03.wav",
+"cat": "scifi",
+"name": "Teleport in",
+"hint": "",
+"words": "space appear",
+"length": 0.82,
+"peak": 0.03
+},
+{
+"file": "scifi-04.wav",
+"cat": "scifi",
+"name": "Teleport out",
+"hint": "",
+"words": "space vanish",
+"length": 0.55,
+"peak": 0.28
+},
+{
+"file": "scifi-05.wav",
+"cat": "scifi",
+"name": "Power up",
+"hint": "",
+"words": "on charge",
+"length": 1.37,
+"peak": 0.61
+},
+{
+"file": "scifi-06.wav",
+"cat": "scifi",
+"name": "Power down",
+"hint": "",
+"words": "off",
+"length": 1.21,
+"peak": 0.04
+},
+{
+"file": "scifi-07.wav",
+"cat": "scifi",
+"name": "Zip up",
+"hint": "",
+"words": "fast",
+"length": 0.26,
+"peak": 0.05
+},
+{
+"file": "scifi-08.wav",
+"cat": "scifi",
+"name": "Zip down",
+"hint": "",
+"words": "fast",
+"length": 0.21,
+"peak": 0.02
+},
+{
+"file": "scifi-09.wav",
+"cat": "scifi",
+"name": "Countdown beep",
+"hint": "",
+"words": "timer",
+"length": 0.24,
+"peak": 0.03
+},
+{
+"file": "scifi-10.wav",
+"cat": "scifi",
+"name": "Countdown, go",
+"hint": "",
+"words": "timer start",
+"length": 0.68,
+"peak": 0.01
+},
+{
+"file": "scifi-11.wav",
+"cat": "scifi",
+"name": "Rocket launch",
+"hint": "",
+"words": "space",
+"length": 5.0,
+"peak": 1.0
+},
+{
+"file": "scifi-12.wav",
+"cat": "scifi",
+"name": "Phone vibrates",
+"hint": "",
+"words": "buzz message",
+"length": 1.57,
+"peak": 0.38
+},
+{
+"file": "scifi-13.wav",
+"cat": "scifi",
+"name": "Phone rings",
+"hint": "",
+"words": "call",
+"length": 1.09,
+"peak": 0.89
+},
+{
+"file": "cartoon-01.wav",
+"cat": "cartoon",
+"name": "Boing",
+"hint": "",
+"words": "spring jump funny",
+"length": 0.63,
+"peak": 0.02
+},
+{
+"file": "cartoon-02.wav",
+"cat": "cartoon",
+"name": "Mouth pop",
+"hint": "",
+"words": "funny",
+"length": 0.51,
+"peak": 0.02
+},
+{
+"file": "cartoon-03.wav",
+"cat": "cartoon",
+"name": "Squeaky toy",
+"hint": "",
+"words": "funny",
+"length": 0.46,
+"peak": 0.09
+},
+{
+"file": "cartoon-04.wav",
+"cat": "cartoon",
+"name": "Balloon bursts",
+"hint": "",
+"words": "pop",
+"length": 0.23,
+"peak": 0.03
+},
+{
+"file": "cartoon-05.wav",
+"cat": "cartoon",
+"name": "Bubble",
+"hint": "",
+"words": "pop water",
+"length": 0.66,
+"peak": 0.39
+},
+{
+"file": "cartoon-06.wav",
+"cat": "cartoon",
+"name": "Cork",
+"hint": "",
+"words": "pop bottle",
+"length": 0.58,
+"peak": 0.05
+},
+{
+"file": "cartoon-07.wav",
+"cat": "cartoon",
+"name": "Party popper",
+"hint": "",
+"words": "confetti celebrate",
+"length": 0.59,
+"peak": 0.12
+},
+{
+"file": "cartoon-08.wav",
+"cat": "cartoon",
+"name": "Slapstick",
+"hint": "",
+"words": "slap funny",
+"length": 0.3,
+"peak": 0.01
+},
+{
+"file": "cartoon-09.wav",
+"cat": "cartoon",
+"name": "Whistle",
+"hint": "",
+"words": "",
+"length": 0.92,
+"peak": 0.56
+},
+{
+"file": "cartoon-10.wav",
+"cat": "cartoon",
+"name": "Referee whistle",
+"hint": "",
+"words": "sport foul",
+"length": 0.47,
+"peak": 0.19
+},
+{
+"file": "cartoon-11.wav",
+"cat": "cartoon",
+"name": "Wrong buzzer",
+"hint": "",
+"words": "error no quiz",
+"length": 0.28,
+"peak": 0.06
+},
+{
+"file": "cartoon-12.wav",
+"cat": "cartoon",
+"name": "Game over",
+"hint": "",
+"words": "fail lose",
+"length": 3.06,
+"peak": 0.62
+},
+{
+"file": "cartoon-13.wav",
+"cat": "cartoon",
+"name": "Level up",
+"hint": "",
+"words": "win game success",
+"length": 1.97,
+"peak": 0.33
+},
+{
+"file": "cartoon-14.wav",
+"cat": "cartoon",
+"name": "You win",
+"hint": "",
+"words": "game success",
+"length": 2.58,
+"peak": 0.66
+},
+{
+"file": "cartoon-15.wav",
+"cat": "cartoon",
+"name": "Coin",
+"hint": "",
+"words": "money game",
+"length": 0.61,
+"peak": 0.08
+},
+{
+"file": "cartoon-16.wav",
+"cat": "cartoon",
+"name": "Coin flip",
+"hint": "",
+"words": "money",
+"length": 0.65,
+"peak": 0.01
+},
+{
+"file": "cartoon-17.wav",
+"cat": "cartoon",
+"name": "Handful of coins",
+"hint": "",
+"words": "money cash",
+"length": 0.5,
+"peak": 0.13
+},
+{
+"file": "cartoon-18.wav",
+"cat": "cartoon",
+"name": "Cash register",
+"hint": "",
+"words": "money sale price",
+"length": 2.76,
+"peak": 2.2
+},
+{
+"file": "cartoon-19.wav",
+"cat": "cartoon",
+"name": "Car horn",
+"hint": "",
+"words": "beep",
+"length": 0.85,
+"peak": 0.32
+},
+{
+"file": "cartoon-20.wav",
+"cat": "cartoon",
+"name": "Kiss",
+"hint": "",
+"words": "love",
+"length": 0.21,
+"peak": 0.05
+},
+{
+"file": "magic-01.wav",
+"cat": "magic",
+"name": "Magic spell",
+"hint": "",
+"words": "fairy",
+"length": 1.09,
+"peak": 0.49
+},
+{
+"file": "magic-02.wav",
+"cat": "magic",
+"name": "Sparkle",
+"hint": "",
+"words": "shine fairy",
+"length": 0.55,
+"peak": 0.04
+},
+{
+"file": "magic-03.wav",
+"cat": "magic",
+"name": "Shine",
+"hint": "",
+"words": "gold glint logo",
+"length": 1.34,
+"peak": 0.67
+},
+{
+"file": "magic-04.wav",
+"cat": "magic",
+"name": "Glint",
+"hint": "",
+"words": "shine star",
+"length": 0.73,
+"peak": 0.02
+},
+{
+"file": "magic-05.wav",
+"cat": "magic",
+"name": "Healing chime",
+"hint": "",
+"words": "fairy",
+"length": 1.96,
+"peak": 0.38
+},
+{
+"file": "magic-06.wav",
+"cat": "magic",
+"name": "Secret found",
+"hint": "",
+"words": "discover",
+"length": 1.55,
+"peak": 0.27
+},
+{
+"file": "magic-07.wav",
+"cat": "magic",
+"name": "Wind chime",
+"hint": "",
+"words": "dream memory",
+"length": 3.08,
+"peak": 0.01
+},
+{
+"file": "magic-08.wav",
+"cat": "magic",
+"name": "Dream bloom",
+"hint": "",
+"words": "dream memory",
+"length": 3.18,
+"peak": 0.28
+},
+{
+"file": "combat-01.wav",
+"cat": "combat",
+"name": "Punch",
+"hint": "",
+"words": "hit fight",
+"length": 0.18,
+"peak": 0.01
+},
+{
+"file": "combat-02.wav",
+"cat": "combat",
+"name": "Body punch",
+"hint": "",
+"words": "hit fight",
+"length": 0.32,
+"peak": 0.08
+},
+{
+"file": "combat-03.wav",
+"cat": "combat",
+"name": "Slap",
+"hint": "",
+"words": "hit",
+"length": 0.14,
+"peak": 0.01
+},
+{
+"file": "combat-04.wav",
+"cat": "combat",
+"name": "Sword drawn",
+"hint": "",
+"words": "blade",
+"length": 1.25,
+"peak": 0.4
+},
+{
+"file": "combat-05.wav",
+"cat": "combat",
+"name": "Sword cut",
+"hint": "",
+"words": "blade",
+"length": 0.62,
+"peak": 0.1
+},
+{
+"file": "combat-06.wav",
+"cat": "combat",
+"name": "Swords clash",
+"hint": "",
+"words": "blade fight",
+"length": 0.47,
+"peak": 0.08
+},
+{
+"file": "combat-07.wav",
+"cat": "combat",
+"name": "Whip crack",
+"hint": "",
+"words": "",
+"length": 0.82,
+"peak": 0.22
+},
+{
+"file": "combat-08.wav",
+"cat": "combat",
+"name": "Bow and arrow",
+"hint": "",
+"words": "",
+"length": 0.19,
+"peak": 0.05
+},
+{
+"file": "combat-09.wav",
+"cat": "combat",
+"name": "Arrow hits",
+"hint": "",
+"words": "",
+"length": 1.32,
+"peak": 0.1
+},
+{
+"file": "combat-10.wav",
+"cat": "combat",
+"name": "Explosion",
+"hint": "",
+"words": "bomb blast",
+"length": 1.09,
+"peak": 0.02
+},
+{
+"file": "combat-11.wav",
+"cat": "combat",
+"name": "Big explosion",
+"hint": "",
+"words": "bomb blast",
+"length": 2.05,
+"peak": 0.05
+},
+{
+"file": "combat-12.wav",
+"cat": "combat",
+"name": "Gunshot",
+"hint": "",
+"words": "gun fire",
+"length": 0.48,
+"peak": 0.01
+},
+{
+"file": "combat-13.wav",
+"cat": "combat",
+"name": "Gun reload",
+"hint": "",
+"words": "",
+"length": 0.43,
+"peak": 0.31
+},
+{
+"file": "combat-14.wav",
+"cat": "combat",
+"name": "Ball kicked",
+"hint": "",
+"words": "football sport",
+"length": 0.18,
+"peak": 0.03
+},
+{
+"file": "combat-15.wav",
+"cat": "combat",
+"name": "Bat hits ball",
+"hint": "",
+"words": "cricket tennis sport",
+"length": 0.43,
+"peak": 0.08
+},
+{
+"file": "nature-01.wav",
+"cat": "nature",
+"name": "Thunder",
+"hint": "",
+"words": "storm lightning",
+"length": 3.4,
+"peak": 0.45
+},
+{
+"file": "nature-02.wav",
+"cat": "nature",
+"name": "Rain",
+"hint": "",
+"words": "weather background",
+"length": 6.0,
+"peak": 4.85
+},
+{
+"file": "nature-03.wav",
+"cat": "nature",
+"name": "Wind",
+"hint": "",
+"words": "weather background",
+"length": 6.0,
+"peak": 4.45
+},
+{
+"file": "nature-04.wav",
+"cat": "nature",
+"name": "Campfire",
+"hint": "",
+"words": "burn background",
+"length": 6.0,
+"peak": 1.1
+},
+{
+"file": "nature-05.wav",
+"cat": "nature",
+"name": "Sea waves",
+"hint": "",
+"words": "ocean beach background",
+"length": 6.0,
+"peak": 2.86
+},
+{
+"file": "nature-06.wav",
+"cat": "nature",
+"name": "Stream",
+"hint": "",
+"words": "river water background",
+"length": 6.0,
+"peak": 0.65
+},
+{
+"file": "nature-07.wav",
+"cat": "nature",
+"name": "Forest birds",
+"hint": "",
+"words": "morning background",
+"length": 6.0,
+"peak": 1.7
+},
+{
+"file": "nature-08.wav",
+"cat": "nature",
+"name": "Night crickets",
+"hint": "",
+"words": "background",
+"length": 6.0,
+"peak": 1.58
+},
+{
+"file": "nature-09.wav",
+"cat": "nature",
+"name": "Water splash",
+"hint": "",
+"words": "",
+"length": 0.5,
+"peak": 0.03
+},
+{
+"file": "nature-10.wav",
+"cat": "nature",
+"name": "Big splash",
+"hint": "",
+"words": "water jump",
+"length": 1.08,
+"peak": 0.01
+},
+{
+"file": "nature-11.wav",
+"cat": "nature",
+"name": "Water poured",
+"hint": "",
+"words": "drink",
+"length": 2.3,
+"peak": 0.83
+},
+{
+"file": "nature-12.wav",
+"cat": "nature",
+"name": "Water drop",
+"hint": "",
+"words": "drip",
+"length": 0.17,
+"peak": 0.01
+},
+{
+"file": "nature-13.wav",
+"cat": "nature",
+"name": "Dog barks",
+"hint": "",
+"words": "animal",
+"length": 0.43,
+"peak": 0.13
+},
+{
+"file": "nature-14.wav",
+"cat": "nature",
+"name": "Cat meows",
+"hint": "",
+"words": "animal",
+"length": 1.3,
+"peak": 0.51
+},
+{
+"file": "nature-15.wav",
+"cat": "nature",
+"name": "Rooster",
+"hint": "",
+"words": "animal morning",
+"length": 1.58,
+"peak": 0.55
+},
+{
+"file": "nature-16.wav",
+"cat": "nature",
+"name": "Goat",
+"hint": "",
+"words": "animal funny",
+"length": 0.8,
+"peak": 0.4
+},
+{
+"file": "nature-17.wav",
+"cat": "nature",
+"name": "Cow",
+"hint": "",
+"words": "animal",
+"length": 2.19,
+"peak": 1.81
+},
+{
+"file": "nature-18.wav",
+"cat": "nature",
+"name": "Crow",
+"hint": "",
+"words": "animal bird",
+"length": 1.4,
+"peak": 0.33
+},
+{
+"file": "nature-19.wav",
+"cat": "nature",
+"name": "Lion roars",
+"hint": "",
+"words": "animal",
+"length": 1.84,
+"peak": 0.15
+},
+{
+"file": "people-01.wav",
+"cat": "people",
+"name": "Applause",
+"hint": "",
+"words": "clap audience",
+"length": 3.4,
+"peak": 1.25
+},
+{
+"file": "people-02.wav",
+"cat": "people",
+"name": "Crowd cheers",
+"hint": "",
+"words": "stadium win",
+"length": 3.4,
+"peak": 1.61
+},
+{
+"file": "people-03.wav",
+"cat": "people",
+"name": "Crowd boos",
+"hint": "",
+"words": "",
+"length": 3.4,
+"peak": 0.45
+},
+{
+"file": "people-04.wav",
+"cat": "people",
+"name": "People laugh",
+"hint": "",
+"words": "funny audience",
+"length": 2.87,
+"peak": 0.73
+},
+{
+"file": "people-05.wav",
+"cat": "people",
+"name": "Gasp",
+"hint": "",
+"words": "shock surprise",
+"length": 0.62,
+"peak": 0.28
+},
+{
+"file": "people-06.wav",
+"cat": "people",
+"name": "Finger snap",
+"hint": "",
+"words": "",
+"length": 0.11,
+"peak": 0.02
+},
+{
+"file": "people-07.wav",
+"cat": "people",
+"name": "Footsteps, hard floor",
+"hint": "",
+"words": "walk",
+"length": 1.75,
+"peak": 0.55
+},
+{
+"file": "people-08.wav",
+"cat": "people",
+"name": "Footsteps, gravel",
+"hint": "",
+"words": "walk",
+"length": 3.4,
+"peak": 0.13
+},
+{
+"file": "people-09.wav",
+"cat": "people",
+"name": "Running breath",
+"hint": "",
+"words": "tired",
+"length": 3.0,
+"peak": 1.55
+},
+{
+"file": "everyday-01.wav",
+"cat": "everyday",
+"name": "Door shuts",
+"hint": "",
+"words": "close",
+"length": 1.55,
+"peak": 1.01
+},
+{
+"file": "everyday-02.wav",
+"cat": "everyday",
+"name": "Door knock",
+"hint": "",
+"words": "",
+"length": 0.67,
+"peak": 0.51
+},
+{
+"file": "everyday-03.wav",
+"cat": "everyday",
+"name": "Door creaks",
+"hint": "",
+"words": "horror open",
+"length": 2.79,
+"peak": 1.65
+},
+{
+"file": "everyday-04.wav",
+"cat": "everyday",
+"name": "Key in a lock",
+"hint": "",
+"words": "",
+"length": 0.64,
+"peak": 0.49
+},
+{
+"file": "everyday-05.wav",
+"cat": "everyday",
+"name": "Glass breaks",
+"hint": "",
+"words": "smash",
+"length": 0.58,
+"peak": 0.05
+},
+{
+"file": "everyday-06.wav",
+"cat": "everyday",
+"name": "Glasses clink",
+"hint": "",
+"words": "cheers party",
+"length": 0.45,
+"peak": 0.09
+},
+{
+"file": "everyday-07.wav",
+"cat": "everyday",
+"name": "Can opened",
+"hint": "",
+"words": "drink soda",
+"length": 0.57,
+"peak": 0.39
+},
+{
+"file": "everyday-08.wav",
+"cat": "everyday",
+"name": "Zip",
+"hint": "",
+"words": "zipper",
+"length": 1.24,
+"peak": 0.76
+},
+{
+"file": "everyday-09.wav",
+"cat": "everyday",
+"name": "Light switch",
+"hint": "",
+"words": "on off",
+"length": 0.45,
+"peak": 0.15
+},
+{
+"file": "everyday-10.wav",
+"cat": "everyday",
+"name": "Match lit",
+"hint": "",
+"words": "fire",
+"length": 1.12,
+"peak": 0.17
+},
+{
+"file": "everyday-11.wav",
+"cat": "everyday",
+"name": "Doorbell",
+"hint": "",
+"words": "",
+"length": 2.12,
+"peak": 0.42
+},
+{
+"file": "everyday-12.wav",
+"cat": "everyday",
+"name": "Bicycle bell",
+"hint": "",
+"words": "",
+"length": 1.35,
+"peak": 0.27
+},
+{
+"file": "everyday-13.wav",
+"cat": "everyday",
+"name": "Car starts",
+"hint": "",
+"words": "engine",
+"length": 3.55,
+"peak": 1.28
+},
+{
+"file": "everyday-14.wav",
+"cat": "everyday",
+"name": "Car door",
+"hint": "",
+"words": "",
+"length": 0.37,
+"peak": 0.04
+},
+{
+"file": "everyday-15.wav",
+"cat": "everyday",
+"name": "Tyres screech",
+"hint": "",
+"words": "brake drift car",
+"length": 2.05,
+"peak": 0.4
+},
+{
+"file": "everyday-16.wav",
+"cat": "everyday",
+"name": "Motorbike passes",
+"hint": "",
+"words": "bike engine",
+"length": 4.5,
+"peak": 3.25
+},
+{
+"file": "everyday-17.wav",
+"cat": "everyday",
+"name": "Pan sizzles",
+"hint": "",
+"words": "cook food",
+"length": 3.0,
+"peak": 1.3
+},
+{
+"file": "everyday-18.wav",
+"cat": "everyday",
+"name": "Knife chops",
+"hint": "",
+"words": "cook food",
+"length": 0.52,
+"peak": 0.05
+},
+{
+"file": "everyday-19.wav",
+"cat": "everyday",
+"name": "Hammer",
+"hint": "",
+"words": "build",
+"length": 1.81,
+"peak": 1.12
+},
+{
+"file": "everyday-20.wav",
+"cat": "everyday",
+"name": "Spray can",
+"hint": "",
+"words": "paint",
+"length": 1.27,
+"peak": 1.11
 }
 ]

@@ -13,11 +13,12 @@ const DRAW = {
   text(a) { return a.comp.layers.addText('SALE'); },
   mask(a) { const l = a.comp.layers.addSolid([0.2, 0.3, 0.4], 'Clip', 1080, 1920); mask(l, [[200, 500], [800, 500], [800, 900], [200, 900]]); return l; },
 };
+const only = S => S.comp.list.forEach(l => { l.selected = l === S; });
 let built = 0, worked = 0;
 for (const version of [22, 24]) for (const kind of Object.keys(DRAW)) for (const [n, look] of Shapes.LOOKS.entries()) {
   if (version === 22 && n % 5) continue; // the old matte way needs only a sample
   if (kind === 'text' && look.noText) continue;
-  const a = open({ version }), S = DRAW[kind](a); a.comp.time = 1.5; S.inPoint = 0.5; S.outPoint = 6; S.selected = true;
+  const a = open({ version }), S = DRAW[kind](a); a.comp.time = 1.5; S.inPoint = 0.5; S.outPoint = 6; only(S);
   const before = JSON.stringify(a.comp.list.map(l => l.plain())), rows = ok(a.run('cpShapes()')).split('\n').map(r => r.split('\t')), [W, H] = rows[0].map(Number), [at, is, cx, cy, w, h, turn, start, end] = rows[1].map((x, i) => i === 1 ? x : +x);
   assert.strictEqual(is, { rect: 'rect', circle: 'circle', path: 'path', text: 'text', mask: 'rect' }[kind]);
   const how = Shapes.ARRIVE[n % 4], now = { W, H, u: Math.min(W, H) / 1080, t: 1.5 - start, length: end - start, set: look.set, colours: look.colours, box: { cx, cy, w, h, turn }, round: is === 'rect' ? 24 : 0 };
@@ -34,17 +35,17 @@ for (const version of [22, 24]) for (const kind of Object.keys(DRAW)) for (const
     if (l.shape && !p.out && !p.corners && !p.place) { const x = l.outline(1.5)[0].points, y = D.outline(1.5)[0].points; x.forEach((q, k) => assert(near(l.toFrame(q, 1.5), D.toFrame(y[k], 1.5)), where)); } // the copy lies on the drawing
   });
   assert.strictEqual(comps.length, 1 + want.maps.length);
-  if (kind !== 'mask') { ok(a.run('cpLookOff()')); S.selected = true; assert.strictEqual(JSON.stringify(a.comp.list.map(l => l.plain())), before, where + ': removing leaves the drawing as it was'); assert.strictEqual(a.project.list.filter(i => i.list).length, 1); }
+  { ok(a.run('cpLookOff()')); only(S); assert.strictEqual(JSON.stringify(a.comp.list.map(l => l.plain())), before, where + ': removing leaves the drawing as it was'); assert.strictEqual(a.project.list.filter(i => i.list).length, 1); }
 }
 { const a = open(); assert.strictEqual(ok(a.run('cpShapes()')).split('\n').length, 1); } // nothing drawn: the panel makes a new shape
 // Two clips that meet at a cut, with a title over them
-const two = () => { const a = open(); clip(a.comp, { file: 'D:/f/one.mp4', start: 0, end: 4 }); clip(a.comp, { file: 'D:/f/two.mp4', start: 4, end: 10 }); const title = a.comp.layers.addText('SALE'); title.name = 'Title'; a.comp.time = 1.5; return a; }, names = a => a.comp.list.map(l => l.name);
+const two = () => { const a = open(); clip(a.comp, { file: 'D:/f/one.mp4', start: 0, end: 4 }); clip(a.comp, { file: 'D:/f/two.mp4', start: 4, end: 10 }); const title = a.comp.layers.addText('SALE'); title.name = 'Title'; title.selected = false; a.comp.time = 1.5; return a; }, names = a => a.comp.list.map(l => l.name);
 { // glass behind the person: each clip shows once more above the glass, cut to the shape's time, and goes away with the look
-  const a = two(), S = DRAW.rect(a), look = Shapes.LOOKS[0]; S.inPoint = 1; S.outPoint = 6; S.selected = true; const before = JSON.stringify(a.comp.list.map(l => l.plain())), files = a.comp.list.slice(-2).map(l => l.source.file.fsName), row = ok(a.run('cpShapes()')).split('\n')[1].split('\t');
+  const a = two(), S = DRAW.rect(a), look = Shapes.LOOKS[0]; S.inPoint = 1; S.outPoint = 6; only(S); const before = JSON.stringify(a.comp.list.map(l => l.plain())), files = a.comp.list.slice(-2).map(l => l.source.file.fsName), row = ok(a.run('cpShapes()')).split('\n')[1].split('\t');
   const now = { W: 1080, H: 1920, u: 1, t: 0.5, length: 5, set: look.set, colours: look.colours, box: { cx: 540, cy: 900, w: 700, h: 300, turn: 0 }, round: 24 }; fs.writeFileSync(file, JSON.stringify({ name: look.name, items: [Object.assign({ layer: +row[0], front: { path: 'D:/f/matte.mov', start: 1, files } }, Shapes.forApp(look, now))], media: '' }));
   assert.strictEqual(ok(a.run(`cpLook(${JSON.stringify(file)})`)), ''); const over = a.comp.list.filter(l => / person$/.test(l.name)); assert.deepStrictEqual(over.map(l => [l.source.file.fsName, l.inPoint, l.outPoint]).sort(), [[files[0], 1, 4], [files[1], 4, 6]]);
   for (const l of over) assert(l.index < S.index && l.enabled && !l.audioEnabled && l.matte && l.matte.index === l.index - 1 && l.matteType === 'LUMA' && !l.matte.enabled && l.matte.startTime === 1);
-  assert(a.comp.list.filter(l => l.comment.startsWith('part of') && !/ person/.test(l.name)).every(l => l.index > Math.max(...over.map(o => o.index))), 'the person is above every part of the glass'); assert(a.comp.list.filter(l => /^(one|two).mp4$/.test(l.name)).every(l => l.enabled && !l.comment && l.index > S.index)); ok(a.run('cpLookOff()')); S.selected = true; assert.strictEqual(JSON.stringify(a.comp.list.map(l => l.plain())), before);
+  assert(a.comp.list.filter(l => l.comment.startsWith('part of') && !/ person/.test(l.name)).every(l => l.index > Math.max(...over.map(o => o.index))), 'the person is above every part of the glass'); assert(a.comp.list.filter(l => /^(one|two).mp4$/.test(l.name)).every(l => l.enabled && !l.comment && l.index > S.index)); ok(a.run('cpLookOff()')); only(S); assert.strictEqual(JSON.stringify(a.comp.list.map(l => l.plain())), before);
 }
 { // a cutout goes right above the clips it was made from, under the title, and switches off only clips that lie fully inside it
   const put = (a, d) => { fs.writeFileSync(file, JSON.stringify(d)); return +ok(a.run(`cpAbove(${JSON.stringify(file)})`)); }, a = two(), files = a.comp.list.slice(-2).map(l => l.source.file.fsName);

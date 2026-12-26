@@ -1,6 +1,6 @@
 // The drawing tools of the Reel Editor: words, icons, cards, backgrounds and charts. Sizes are parts of the picture's width, so any shape works.
 (function (root) {
-  const { measure, sprite, move, mix } = root.Render, { LINE, BRAND } = root.Icons, clean = root.Captions.clean, TAU = Math.PI * 2;
+  const { measure, sprite, move, mix } = root.Render, Icons = root.Icons, clean = root.Captions.clean, TAU = Math.PI * 2;
   const clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v)), lerp = (a, b, p) => a + (b - a) * p, rand = n => { const x = Math.sin(n * 127.1 + 11.7) * 43758.5453; return x - Math.floor(x); };
   const out = p => 1 - (1 - clamp(p)) ** 3, both = p => { p = clamp(p); return p * p * (3 - 2 * p); }, back = p => { p = clamp(p) - 1; return 1 + 2.4 * p * p * p + 1.4 * p * p; };
   const see = (c, a) => c + Math.round(clamp(a) * 255).toString(16).padStart(2, '0'); // a colour with an opacity
@@ -55,17 +55,16 @@
   }
 
   // ---------- icons ----------
-  const paths = {}, shape = d => paths[d] || (paths[d] = new Path2D(d));
   const OWN = { instagram: ['#6a3df5', '#e1306c', '#fcaf45'], youtube: ['#ff2a2a', '#d80000'], tiktok: ['#1c1c1e', '#000000'], facebook: ['#2f8dff', '#0a5fe0'], whatsapp: ['#4be073', '#12a83f'], messenger: ['#2aa3ff', '#a03bff'], telegram: ['#46bcf0', '#1c8fd0'], viber: ['#8f6bf5', '#6b46d9'], spotify: ['#2bdc6b', '#159f45'], netflix: ['#e50914', '#8f050c'], snapchat: ['#ffe92e', '#f5d400'], pinterest: ['#f0384b', '#b30b1c'], shopify: ['#a7d04c', '#6f9a22'], paypal: ['#1f6fd6', '#0a3b8f'], zoom: ['#4b9bff', '#1a62e0'], discord: ['#7785ff', '#4954d9'], duolingo: ['#79e02a', '#4fb000'], claude: ['#e08a66', '#c55f3a'], figma: ['#ff7a5c', '#a259ff'], google: ['#ffffff', '#e9edf5'], gmail: ['#ffffff', '#e9edf5'] };
   function glyph(g, name, x, y, z, color, { width = 2, fill } = {}) {
-    const b = name.startsWith('brand:') && BRAND[name.slice(6)], d = b || LINE[name] || LINE.star; g.save(); g.translate(x - z / 2, y - z / 2); g.scale(z / 24, z / 24); const p = shape(d);
+    const b = name.startsWith('brand:') && Icons.mark(name.slice(6)), p = b ? b.path : Icons.shape(name) || Icons.shape('star'); g.save(); g.translate(x - z / 2, y - z / 2); g.scale(z / 24, z / 24);
     if (b) { g.fillStyle = color; g.fill(p); } else { if (fill) { g.fillStyle = fill; g.fill(p); } g.strokeStyle = color; g.lineWidth = width; g.lineCap = g.lineJoin = 'round'; g.stroke(p); } g.restore();
   }
   // One icon on the kind of tile the look uses. p: how far it has popped in
   function tile(g, L, kind, name, x, y, z, p, t, n = 0) {
     if (p <= 0) return; const own = name.startsWith('brand:') && (OWN[name.slice(6)] || ['#ffffff', '#e9edf5']), white = own && own[0] === '#ffffff'; g.save(); g.translate(x, y); g.scale(Math.max(0.01, p), Math.max(0.01, p)); g.globalAlpha *= clamp(p * 3);
     const base = (r, f, s) => { rr(g, -z / 2, -z / 2, z, z, z * r); g.fillStyle = f; g.fill(); if (s) { g.shadowColor = 'transparent'; g.strokeStyle = s; g.lineWidth = z * 0.03; g.stroke(); } }, own2 = () => wash(g, -z / 2, z / 2, z / 2, -z / 2, ...own.slice().reverse());
-    if (own && kind !== 'ring' && kind !== 'glow' && kind !== 'gold') { drop(g, z * 0.25, z * 0.08); base(0.24, own2()); g.shadowColor = 'transparent'; glyph(g, name, 0, 0, z * 0.6, white ? '#3b6fe0' : '#ffffff'); }
+    if (own && kind !== 'ring' && kind !== 'glow' && kind !== 'gold') { drop(g, z * 0.25, z * 0.08); base(0.24, own2()); g.shadowColor = 'transparent'; glyph(g, name, 0, 0, z * 0.6, white ? Icons.mark(name.slice(6)).color : '#ffffff'); }
     else if (kind === 'ring') { const c = [L.a, L.b, '#7fce6a', '#e88a5a', '#a98bf0'][n % 5]; g.fillStyle = 'rgba(0,0,0,.32)'; g.beginPath(); g.arc(0, 0, z / 2, 0, TAU); g.fill(); g.save(); g.rotate(t * 0.7); g.setLineDash([z * 0.13, z * 0.075]); g.lineWidth = z * 0.04; g.strokeStyle = c; drop(g, z * 0.12, 0, c); g.beginPath(); g.arc(0, 0, z / 2, 0, TAU); g.stroke(); g.restore(); drop(g, z * 0.14, 0, 'rgba(255,255,255,.8)'); glyph(g, name, 0, 0, z * 0.5, '#ffffff', { width: 2.2, fill: 'rgba(255,255,255,.92)' }); g.shadowColor = 'transparent'; glyph(g, name, 0, 0, z * 0.5, mix(L.card, '#000000', 0.2), { width: 0.8 }); }
     else if (kind === 'solid') { drop(g, z * 0.35, z * 0.06, see(tint(L, 'a'), 0.7)); base(0.2, wash(g, 0, -z / 2, 0, z / 2, tint(L, 'a+12'), tint(L, 'a-10'))); drop(g, z * 0.05, z * 0.03, 'rgba(0,0,0,.35)'); glyph(g, name, 0, 0, z * 0.58, '#ffffff', { width: 2.6 }); }
     else if (kind === 'glass') { drop(g, z * 0.2, z * 0.06); base(0.24, wash(g, 0, -z / 2, 0, z / 2, '#2b2622', '#14110f'), 'rgba(255,255,255,.14)'); drop(g, z * 0.2, 0, see(L.a, 0.6)); glyph(g, name, 0, 0, z * 0.54, L.a, { width: 2.2 }); }

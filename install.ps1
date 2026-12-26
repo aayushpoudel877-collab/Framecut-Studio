@@ -21,7 +21,7 @@ $tools = @{ ffmpeg = Find-Tool 'ffmpeg' 'Gyan.FFmpeg'; uv = Find-Tool 'uv' 'astr
 Write-Host '2 of 6  Panels'
 if (Test-Path $to) { Remove-Item $to -Recurse -Force }
 New-Item -ItemType Directory -Force $to | Out-Null
-foreach ($item in 'CSXS', 'fonts', 'sounds', 'music') { Copy-Item (Join-Path $from $item) $to -Recurse }
+foreach ($item in 'CSXS', 'fonts', 'sounds', 'music', 'data') { Copy-Item (Join-Path $from $item) $to -Recurse }
 Get-ChildItem $from -File | Where-Object { $_.Extension -in '.html', '.css', '.js', '.jsx', '.py' } | Copy-Item -Destination $to
 # no byte order mark, so the panel can read it as JSON
 [IO.File]::WriteAllText((Join-Path $to 'config.json'), ($tools | ConvertTo-Json), (New-Object Text.UTF8Encoding $false))
@@ -44,11 +44,13 @@ foreach ($version in 11..13) {
     New-ItemProperty -Path $key -Name PlayerDebugMode -Value '1' -PropertyType String -Force | Out-Null
 }
 
-Write-Host '5 of 6  The person finder and the script fitter (about 200 MB, once), so that both work without internet'
+Write-Host '5 of 6  The person finder, the script fitter and the sound maker (about 300 MB, once), so that they work without internet'
 $null | & $tools.uv run --no-project --python 3.11 --with onnxruntime-directml==1.24.4 --with numpy python (Join-Path $to 'person.py') get
 $failed = $LASTEXITCODE
 $null | & $tools.uv run --no-project --python 3.11 --with espeakng-loader==0.2.4 --with numpy python (Join-Path $to 'align.py') get
-if ($failed -or $LASTEXITCODE) { Write-Host 'This could not be downloaded now. The panel tries again the first time you use it.' -ForegroundColor Yellow }
+$failed += $LASTEXITCODE
+$null | & $tools.uv run --no-project --python 3.11 --with 'earshot @ https://github.com/Leonxlnx/earshot/archive/613c86743cc912c1dbbbf7a8c54ac472184b5b05.zip' earshot --help | Out-Null
+if ($failed -or $LASTEXITCODE) { Write-Host 'Not all of it could be downloaded now. The panel tries again the first time you use it.' -ForegroundColor Yellow }
 
 Write-Host '6 of 6  Listening to speech, for captions without a script. It needs a free speech model, once.'
 Write-Host '        1 = Best, for Nepali (1.6 GB)   2 = Good (1.5 GB)   3 = Fast, English only (0.5 GB)   Enter = later, when you first use it'

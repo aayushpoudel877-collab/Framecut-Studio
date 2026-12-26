@@ -19,7 +19,7 @@ const PARTS = Object.fromEntries([
 ]);
 const DASHES = ['ADBE Vector Stroke Dash 1', 'ADBE Vector Stroke Gap 1', 'ADBE Vector Stroke Offset'];
 // Effects: one letter per setting. s number, p point, c colour, l layer, "." something else
-const FX = { 'ADBE Gaussian Blur 2': 'sss', 'ADBE Geometry2': 'ppssssssssss', 'ADBE Tint': 'ccs', 'ADBE Tritone': 'cccs', 'ADBE Mosaic': 'sss', 'ADBE Invert': 'ss', 'ADBE Exposure2': '..sss................s', 'ADBE Brightness & Contrast 2': 'sss', 'ADBE Color Balance (HLS)': 'sss', 'ADBE Posterize': 's', 'ADBE Find Edges': 'ss', 'ADBE Noise2': 'sss', 'ADBE Solid Composite': 'scss', 'ADBE Ramp': 'pcpcsss', 'ADBE 4ColorGradient': 'pcpcpcpcss..ss', 'ADBE Displacement Map': 'lsssssss', 'ADBE Turbulent Displace': 'ssspss...s.sss', 'ADBE Wave Warp': 'ssssssss', 'ADBE Roughen Edges': 'sssssspssc...s', 'ADBE Venetian Blinds': 'ssss', 'ADBE Tile': 'psssssss', 'ADBE Shift Channels': 'ssss', 'CC Light Sweep': 'psssssscs', 'ADBE Slider Control': 's', 'ADBE Color Control': 'c', 'ADBE Checkbox Control': 's' };
+const FX = { 'ADBE Drop Shadow': 'cssss.', 'ADBE Gaussian Blur 2': 'sss', 'ADBE Geometry2': 'ppssssssssss', 'ADBE Tint': 'ccs', 'ADBE Tritone': 'cccs', 'ADBE Mosaic': 'sss', 'ADBE Invert': 'ss', 'ADBE Exposure2': '..sss................s', 'ADBE Brightness & Contrast 2': 'sss', 'ADBE Color Balance (HLS)': 'sss', 'ADBE Vibrance': 'ss', 'ADBE Posterize': 's', 'ADBE Find Edges': 'ss', 'ADBE Noise2': 'sss', 'ADBE Solid Composite': 'scss', 'ADBE Ramp': 'pcpcsss', 'ADBE 4ColorGradient': 'pcpcpcpcss..ss', 'ADBE Displacement Map': 'lsssssss', 'ADBE Turbulent Displace': 'ssspss...s.sss', 'ADBE Wave Warp': 'ssssssss', 'ADBE Roughen Edges': 'sssssspssc...s', 'ADBE Venetian Blinds': 'ssss', 'ADBE Tile': 'psssssss', 'ADBE Shift Channels': 'ssss', 'CC Light Sweep': 'psssssscs', 'ADBE Slider Control': 's', 'ADBE Color Control': 'c', 'ADBE Checkbox Control': 's', 'ADBE SubspaceStabilizer': '..s', 'ADBE Lumetri': '...', 'ADBE Linear Wipe': 'sss', 'Keylight 906': '...cs', 'ADBE Basic 3D': 'ssss', 'ADBE Corner Pin': 'pppp', 'ADBE Motion Blur': 'ss', 'ADBE Black&White': 'ssssss', 'ADBE Mirror': 'ps', 'ADBE Echo': 'sssss', 'ADBE Sharpen': 's' };
 // What can be added to a text layer, by the list it goes in, and the range each setting allows
 const N = (...rows) => rows.map(([m, short, first]) => ['ADBE Text ' + m, short, first]);
 const TEXT = {
@@ -34,15 +34,16 @@ const LIMIT = { 'Percent Start': [0, 100], 'Percent End': [0, 100], 'Percent Off
 const along = (keys, t) => { const k = keys.findIndex(x => x[0] >= t); if (!k) return keys[0][1]; if (k < 0) return keys[keys.length - 1][1]; const [[a, v], [b, w]] = [keys[k - 1], keys[k]], q = (t - a) / (b - a); return Array.isArray(v) ? v.map((x, i) => x + (w[i] - x) * q) : v + (w - v) * q; };
 const USED = new Set(), REFUSED = []; // expressions with an error, which host.jsx takes off again
 const FIRST = { s: 0, p: [0, 0], c: [1, 0, 0, 1], l: null };
-const copy = v => v && typeof v === 'object' && !(v instanceof Layer) ? JSON.parse(JSON.stringify(v)) : v;
+const doc = c => c && c.fontSize ? Object.defineProperty(c, 'resetCharStyle', { value() {} }) : c; // the style of a text
+const copy = v => v && typeof v === 'object' && !(v instanceof Layer) ? doc(JSON.parse(JSON.stringify(v))) : v;
 
 class Node {
   constructor(layer, up, match, name, first, short) {
-    Object.assign(this, { layer, up, match, name, short: short || name, gen: 0 });
+    Object.assign(this, { layer, up, match, name, short: short || name, gen: 0, first: JSON.stringify(first) });
     if (first === LIST) this.kids = []; else if (Array.isArray(first) && Array.isArray(first[0])) this.kids = first.map(([m, s, f]) => new Node(layer, this, m, s, f)); else this.value = copy(first);
     this.list = first === LIST;
   }
-  clone(layer, up) { const n = Object.assign(Object.create(Node.prototype), this, { layer, up, value: copy(this.value) }); if (this.kids) n.kids = this.kids.map(k => k.clone(layer, n)); return n; }
+  clone(layer, up) { const n = Object.assign(Object.create(Node.prototype), this, { layer, up, value: copy(this.value), keyed: this.keyed && this.keyed.map(k => [k[0], copy(k[1]), k[2] && Object.assign({}, k[2])]) }); if (this.kids) n.kids = this.kids.map(k => k.clone(layer, n)); return n; }
   plain() { return this.kids ? [this.match, this.name, this.kids.map(k => k.plain())] : [this.match, this.value instanceof Layer ? this.value.name : this.value, this.expr || '', this.mode]; }
   at(t) { return this.expr ? work(this, t) : this.keyed ? along(this.keyed, t) : this.value; }
 }
@@ -59,13 +60,23 @@ class Ref {
     if (n.match === 'ADBE Effect Parade') { if (!FX[m]) throw new Error('No effect ' + m); kid = new Node(n.layer, n, m, m, [...FX[m]].map((c, i) => [`${m}-${String(i + 1).padStart(4, '0')}`, '', FIRST[c]])); kid.kids.forEach((k, i) => { k.kind = FX[m][i]; }); }
     else if (TEXT[n.match]) { const short = m.replace('ADBE Text ', ''), first = TEXT[n.match][short]; if (first === undefined || short === m) throw new Error('Cannot add ' + m + ' to ' + n.match); kid = new Node(n.layer, n, m, short + ' ' + (n.kids.length + 1), first); }
     else if (n.match === 'ADBE Vector Stroke Dashes') { if (!DASHES.includes(m)) throw new Error('No ' + m); kid = new Node(n.layer, n, m, m, m === DASHES[2] ? 0 : 10); }
+    else if (n.match === 'ADBE Mask Parade' && m === 'ADBE Mask Atom') { mask(n.layer, []); return new Ref(n.kids[n.kids.length - 1]); }
     else { if (!PARTS[m] || !/^ADBE (Root Vectors|Vectors) Group$/.test(n.match)) throw new Error('Cannot add ' + m + ' to ' + n.match); kid = new Node(n.layer, n, m, PARTS[m][0] + ' ' + (n.kids.filter(k => k.match === m).length + 1), PARTS[m][1]); }
     n.kids.push(kid); n.gen++; return new Ref(kid);
   }
   remove() { const n = this.n; if (!n.up.list) throw new Error('Cannot remove ' + n.match); n.up.kids.splice(n.up.kids.indexOf(n), 1); n.up.gen++; n.gone = true; }
   get maskMode() { return this.n.mode; } set maskMode(v) { if (v === undefined) throw new Error('No such mask mode'); this.n.mode = v; }
   get dimensionsSeparated() { return !!this.n.separate; } set dimensionsSeparated(v) { this.n.separate = v; }
-  get value() { return copy(this.n.at(this.n.layer.comp.time)); }
+  get value() { return this.n.kind === 'l' ? this.n.value ? this.n.value.index : 0 : copy(this.n.at(this.n.layer.comp.time)); }
+  get isModified() { const n = this.n; return n.kids ? n.kids.some(k => new Ref(k).isModified) : !!(n.keyed || n.expr || n.value instanceof Layer || JSON.stringify(n.value) !== n.first); }
+  get propertyValueType() { const n = this.n; return n.kind ? { s: 'OneD', p: 'TwoD_SPATIAL', c: 'COLOR', l: 'LAYER_INDEX', '.': 'CUSTOM_VALUE' }[n.kind] : Array.isArray(n.value) ? 'ThreeD' : 'OneD'; }
+  canAddProperty(m) { return this.n.match === 'ADBE Effect Parade' ? !!FX[m] : true; } get expressionEnabled() { return !!this.n.expr; }
+  key(i) { const k = this.n.keyed && this.n.keyed[i - 1]; if (!k) throw new Error(`No keyframe ${i} on ${this.n.match}`); return k; }
+  keyTime(i) { return this.key(i)[0]; } keyValue(i) { return copy(this.key(i)[1]); } setValueAtKey(i, v) { const k = this.key(i); this.setValueAtTime(k[0], v); this.key(i)[2] = k[2]; }
+  pace(i) { const k = this.key(i), d = this.n.match === 'ADBE Scale' ? 3 : 1; return k[2] = k[2] || { in: 'LINEAR', out: 'LINEAR', ie: Array(d).fill({ speed: 0, influence: 16.67 }), oe: Array(d).fill({ speed: 0, influence: 16.67 }) }; }
+  keyInInterpolationType(i) { return this.pace(i).in; } keyOutInterpolationType(i) { return this.pace(i).out; } keyInTemporalEase(i) { return this.pace(i).ie; } keyOutTemporalEase(i) { return this.pace(i).oe; }
+  setInterpolationTypeAtKey(i, a, b) { if (![a, b].every(x => ['LINEAR', 'BEZIER', 'HOLD'].includes(x))) throw new Error('No such interpolation'); Object.assign(this.pace(i), { in: a, out: b }); }
+  setTemporalEaseAtKey(i, a, b) { const p = this.pace(i); if (a.length !== p.ie.length || b.length !== p.oe.length || ![...a, ...b].every(e => e instanceof KeyframeEase)) throw new Error('Wrong number of eases for ' + this.n.match); Object.assign(p, { ie: a, oe: b, in: 'BEZIER', out: 'BEZIER' }); }
   valueAtTime(t) { return copy(this.n.at(t)); }
   setValue(v) {
     const n = this.n, was = n.value, bad = () => { throw new Error(`Bad value for ${n.match}: ${JSON.stringify(v)}`); }, num = x => typeof x === 'number' && isFinite(x);
@@ -76,9 +87,11 @@ class Ref {
   }
   get canSetExpression() { return !this.n.kids; } get expression() { return this.n.expr || ''; } get expressionError() { return this.n.wrong || ''; }
   set expression(s) { const n = this.n; if (n.kids) throw new Error('No expressions on ' + n.match); n.expr = s; n.wrong = ''; if (s) USED.add(s); if (s) try { work(n, n.layer.comp.time); work(n, 0); } catch (e) { n.wrong = e.message; REFUSED.push(e.message + ' in ' + s); } }
-  get numKeys() { return this.n.keyed ? this.n.keyed.length : this.n.keys || 0; } removeKey() { this.n.keys--; }
+  get numKeys() { return this.n.keyed ? this.n.keyed.length : this.n.keys || 0; } removeKey(i) { const n = this.n; if (!n.keyed) { n.keys--; return; } this.key(i); n.value = copy(this.n.at(n.layer.comp.time)); n.keyed.splice(i - 1, 1); if (!n.keyed.length) { n.keyed = null; if (n.match === 'ADBE Time Remapping') n.layer.timeRemapEnabled = false; } } // time remapping goes off with its last keyframe
   setValueAtTime(t, v) { const n = this.n, had = n.keyed || [], still = n.value; n.keyed = null; this.setValue(v); n.keyed = had.filter(k => k[0] !== t).concat([[t, n.value]]).sort((a, b) => a[0] - b[0]); n.value = still; }
+  setValuesAtTimes(times, values) { if (times.length !== values.length) throw new Error('Times and values do not match'); times.forEach((t, i) => this.setValueAtTime(t, values[i])); }
 }
+class KeyframeEase { constructor(speed, influence) { if (!(influence >= 0.1 && influence <= 100)) throw new Error('Bad influence ' + influence); Object.assign(this, { speed, influence }); } }
 const vec = (a, b) => Math.hypot(a[0] - (b ? b[0] : 0), a[1] - (b ? b[1] : 0));
 // The value of an expression, which must be the same kind of thing as the value it replaces
 function work(n, t) {
@@ -110,12 +123,23 @@ class Layer {
     if (o.shape) add('ADBE Root Vectors Group', LIST);
     if (o.words) { add('ADBE Text Properties', N(['Document', 'sourceText', 0], ['More Options', 'moreOption', N(['Anchor Point Option', 'anchorPointGrouping', 1], ['Anchor Point Align', 'groupingAlignment', [0, 0]])], ['Animators', 'animator', LIST])).kids[0].value = { text: o.words, fontSize: 120, fillColor: [1, 1, 1], strokeColor: [0, 0, 0], strokeWidth: 0, applyFill: true, applyStroke: false }; }
   }
-  get startTime() { return this._start; } set startTime(v) { if (this.placed) { this.inPoint += v - this._start; this.outPoint += v - this._start; } this._start = v; } // moving a layer moves both its ends
+  get startTime() { return this._start; } set startTime(v) { if (this.placed) { this.alive(true); const by = v - this._start; this._in += by; this._out += by; this.keys(t => t + by); } this._start = v; } // moving a layer moves both its ends and its keyframes
+  get inPoint() { return this._in; } set inPoint(v) { if (this.placed) { this.alive(true); if (this.fresh) this._out += v - this._in; } this._in = v; } // the end of a duplicate slides along
+  get outPoint() { return this._out; } set outPoint(v) { if (this.placed) { this.alive(true); if (this._stretch > 0 && !(v > this._in)) throw new Error(`The end of ${this.name} is before its start`); } this._out = v; }
+  get stretch() { return this._stretch; } set stretch(v) { if (this.placed) { this.alive(true); if (!isFinite(v) || !v) throw new Error('Bad stretch ' + v); const q = v / this._stretch, at = t => this._start + (t - this._start) * q; this._in = at(this._in); this._out = at(this._out); this.keys(at); } this._stretch = v; }
+  keys(fn) { const each = n => { if (n.keyed) n.keyed.forEach(k => { k[0] = fn(k[0]); }); if (n.kids) n.kids.forEach(each); }; this.groups.forEach(each); }
+  get canSetTimeRemapEnabled() { return this.source instanceof CompItem || this.source instanceof FootageItem && !this.source.mainSource.isStill; } get timeRemapEnabled() { return !!this.group('ADBE Time Remapping'); }
+  set timeRemapEnabled(on) { const g = this.group('ADBE Time Remapping'); if (!!g === !!on) return; if (g) { this.groups.splice(this.groups.indexOf(g), 1); return; } if (!this.canSetTimeRemapEnabled) throw new Error('No time to remap in ' + this.name); const n = new Node(this, null, 'ADBE Time Remapping', 'Time Remap', 0), d = this.source.duration || 60; n.keyed = [[this._start, 0], [this._start + d * this._stretch / 100, d]]; this.groups.push(n); }
   group(m) { return this.groups.find(g => g.match === m); } tr(m) { return this.group('ADBE Transform Group').kids.find(k => k.match === m); }
   get index() { return this.comp.list.indexOf(this) + 1; } get containingComp() { return this.comp; }
   property(m) { this.alive(); const g = this.group(m); return g ? new Ref(g) : null; }
   alive(edit) { if (!this.index) throw new Error('Layer is gone: ' + this.name); if (edit && this.locked) throw new Error('Layer is locked: ' + this.name); }
-  get parent() { return this._parent || null; } set parent(p) { if (p === this) throw new Error('Own parent'); this._parent = p; for (const m of ['ADBE Position', 'ADBE Scale']) this.tr(m).value = [4321, 4321, 0]; } // After Effects rewrites these so the layer stays in place
+  get parent() { return this._parent || null; }
+  set parent(p) { // After Effects rewrites the settings so the layer stays in place
+    this.alive(true); if (p === this) throw new Error('Own parent'); const t = this.comp.time, sum = l => { let s = [1, 1], r = 0; for (; l; l = l._parent) { const z = l.tr('ADBE Scale').at(t); s = [s[0] * z[0] / 100, s[1] * z[1] / 100]; r += l.tr('ADBE Rotate Z').at(t); } return { s, r }; }, now = sum(this), up = sum(p), at = this.toFrame(this.tr('ADBE Anchor Point').at(t), t), q = p ? p.fromFrame(at, t) : at;
+    this._parent = p; this.tr('ADBE Position').value = [q[0], q[1], 0]; this.tr('ADBE Scale').value = [now.s[0] / up.s[0] * 100, now.s[1] / up.s[1] * 100, 100]; this.tr('ADBE Rotate Z').value = now.r - up.r;
+  }
+  setParentWithJump(p) { this.alive(true); if (p === this || p && p.comp !== this.comp) throw new Error('Bad parent'); this._parent = p || null; }
   spot(t) { const [a, p, s, r, x, y] = ['ADBE Anchor Point', 'ADBE Position', 'ADBE Scale', 'ADBE Rotate Z', 'ADBE Position_0', 'ADBE Position_1'].map(m => this.tr(m).at(t)), q = r * Math.PI / 180, at = this.tr('ADBE Position').separate ? [x, y] : p; return { a, p: at, m: [Math.cos(q) * s[0] / 100, Math.sin(q) * s[0] / 100, -Math.sin(q) * s[1] / 100, Math.cos(q) * s[1] / 100] }; }
   toFrame([x, y], t) { const { a, p, m } = this.spot(t), q = [p[0] + m[0] * (x - a[0]) + m[2] * (y - a[1]), p[1] + m[1] * (x - a[0]) + m[3] * (y - a[1])]; return this._parent ? this._parent.toFrame(q, t) : q; }
   fromFrame(q, t) { if (this._parent) q = this._parent.fromFrame(q, t); const { a, p, m } = this.spot(t), d = m[0] * m[3] - m[1] * m[2], x = q[0] - p[0], y = q[1] - p[1]; return [a[0] + (m[3] * x - m[2] * y) / d, a[1] + (-m[1] * x + m[0] * y) / d]; }
@@ -126,9 +150,11 @@ class Layer {
     if (!this.shape) return { left: 0, top: 0, width: this.width, height: this.height };
     const p = this.outline(t).flatMap(l => l.points), x = p.map(q => q[0]), y = p.map(q => q[1]), left = Math.min(...x), top = Math.min(...y); return p.length ? { left, top, width: Math.max(...x) - left, height: Math.max(...y) - top } : { left: 0, top: 0, width: 0, height: 0 };
   }
-  duplicate() { const l = this.twin(this.comp); this.comp.list.splice(this.index - 1, 0, l); return l; }
+  duplicate() { const l = this.twin(this.comp); l.fresh = true; this.comp.list.splice(this.index - 1, 0, l); return l; }
   twin(c) { const l = Object.assign(Object.create(Layer.prototype), this, { comp: c, selected: false }); l.groups = this.groups.map(g => g.clone(l, null)); return l; }
-  copyToComp(c) { this.alive(); if (this._parent) throw new Error('Cannot copy a layer with a parent'); c.list.unshift(this.twin(c)); }
+  copyToComp(c) { this.alive(); if (this._parent) throw new Error('Can\'t copy a layer with a parent or with a linked expression, while an Undo Group is open'); const l = this.twin(c); l.fresh = true; c.list.splice(Math.max(0, c.list.findIndex(x => x.selected)), 0, l); } // above the selected layer, else on top
+  replaceSource(s) { this.alive(true); if (!(s instanceof Item)) throw new Error('Not a source'); this.source = s; } applyPreset(f) { const on = this.comp.selectedLayers; if (!on.length) throw new Error('It went on a new solid'); on.forEach(l => { l.presets = (l.presets || []).concat(f.fsName); }); }
+  doSceneEditDetection(mode) { if (mode !== 'SPLIT') throw new Error('Bad mode'); if (this.timeRemapEnabled) throw new Error('Scene edit detection does not work on a time-remapped layer'); return (this.scenes || []).slice(); }
   remove() { this.alive(true); this.comp.list.splice(this.index - 1, 1); }
   put(i) { this.alive(true); const l = this.comp.list; l.splice(l.indexOf(this), 1); l.splice(i(), 0, this); }
   moveAfter(o) { this.put(() => this.comp.list.indexOf(o) + 1); } moveBefore(o) { this.put(() => this.comp.list.indexOf(o)); } moveToBeginning() { this.put(() => 0); } moveToEnd() { this.put(() => this.comp.list.length); }
@@ -162,12 +188,21 @@ function walk(g, t) {
   return { shapes, paints, lines: g.match === 'ADBE Root Vectors Group' ? shapes.map(s => ({ points: points(s), closed: s.closed, trim: s.trim })) : [] };
 }
 
-class Item { remove() { this.project.list = this.project.list.filter(i => i !== this); this.project.list.forEach(c => { if (c.list) c.list = c.list.filter(l => l.source !== this); }); } }
+let ids = 0; const ROOT = { name: 'Root' };
+class Item { constructor() { this.id = ++ids; this.parentFolder = ROOT; } get usedIn() { return this.project.list.filter(c => c.list && c.list.some(l => l.source === this)); } remove() { this.project.list = this.project.list.filter(i => i !== this); this.project.list.forEach(c => { if (c.list) c.list = c.list.filter(l => l.source !== this); }); } }
 class CompItem extends Item {
   constructor(p, name, w, h, dur, fps) { super(); Object.assign(this, { project: p, name, width: w, height: h, pixelAspect: 1, duration: dur, frameRate: fps, time: 0, list: [] }); }
+  get frameDuration() { return 1 / this.frameRate; } openInViewer() { this.project.activeItem = this; }
+  get markerProperty() { const m = this.marks = this.marks || []; return { get numKeys() { return m.length; }, keyValue: i => m[i - 1][1], keyTime: i => m[i - 1][0], removeKey: i => { if (!m[i - 1]) throw new Error('No marker ' + i); m.splice(i - 1, 1); }, setValueAtTime: (t, v) => { if (!(v instanceof MarkerValue)) throw new Error('Not a marker'); m.push([t, v]); m.sort((a, b) => a[0] - b[0]); } }; }
+  duplicate() { // links between the layers go to the copies
+    const c = new CompItem(this.project, this.name + ' 2', this.width, this.height, this.duration, this.frameRate); this.project.list.push(c); c.list = this.list.map(l => l.twin(c)); const to = l => { const i = this.list.indexOf(l); return i < 0 ? l : c.list[i]; }, each = n => { if (n.value instanceof Layer) n.value = to(n.value); if (n.kids) n.kids.forEach(each); };
+    c.list.forEach(l => { if (l._parent) l._parent = to(l._parent); if (l.matte) l.matte = to(l.matte); l.groups.forEach(each); }); return c;
+  }
   get numLayers() { return this.list.length; } layer(i) { if (!this.list[i - 1]) throw new Error('No layer ' + i); return this.list[i - 1]; } get selectedLayers() { return this.list.filter(l => l.selected); }
-  get layers() { const add = o => { const l = new Layer(this, o); this.list.unshift(l); return l; }; return { addShape: () => add({ shape: true, name: 'Shape Layer 1' }), addText: words => add({ words, name: words }), addSolid: (colour, name, w, h) => add({ colour, name, width: w, height: h, source: { solid: true } }), add: i => add({ source: i, name: i.name, width: i.width, height: i.height, hasAudio: !!i.hasAudio, outPoint: Math.min(this.duration, i.duration || this.duration) }) }; }
+  get layers() { const add = o => { const l = new Layer(this, o); this.list.forEach(x => { x.selected = false; }); l.selected = true; this.list.unshift(l); return l; }; /* a new layer is the only selected one */ return { addShape: () => add({ shape: true, name: 'Shape Layer 1' }), addText: words => add({ words, name: words }), addSolid: (colour, name, w, h) => add({ colour, name, width: w, height: h, source: { solid: true } }), addNull: () => { const l = add({ name: 'Null 1', nullLayer: true, width: 100, height: 100, source: { solid: true } }); l.tr('ADBE Anchor Point').value = [0, 0, 0]; return l; },
+    precompose: (rows, name, all) => { if (!Array.isArray(rows) || !rows.every(i => this.list[i - 1])) throw new Error('No such layers: ' + rows); if (!all && rows.length > 1) throw new Error('Only one layer can leave its settings behind'); const s = new CompItem(this.project, name, this.width, this.height, this.duration, this.frameRate), at = Math.min(...rows) - 1; this.project.list.push(s); s.list = this.list.filter((l, i) => rows.includes(i + 1)); this.list = this.list.filter(l => !s.list.includes(l)); s.list.forEach(l => { l.comp = s; if (l._parent && !s.list.includes(l._parent)) l._parent = null; }); const l = new Layer(this, { source: s, name, hasAudio: true, audioEnabled: true }); this.list.splice(at, 0, l); return s; }, add: i => { const heard = /\.(wav|mp3)$/i.test(i.name); return add({ source: i, name: i.name, width: i.width, height: i.height, hasVideo: !heard, hasAudio: heard || !!i.hasAudio, outPoint: Math.min(this.duration, i.duration || this.duration) }); } }; }
 }
+class MarkerValue { constructor(text) { this.comment = text; } } class CameraLayer {} class LightLayer {}
 class FootageItem extends Item { replace(f) { this.file = f; this.duration = long(f.fsName); } } class FolderItem extends Item {}
 // version 22 has no setTrackMatte
 function open({ version = 24, w = 1080, h = 1920, seconds = 10, name = 'Reel' } = {}) {
@@ -176,11 +211,11 @@ function open({ version = 24, w = 1080, h = 1920, seconds = 10, name = 'Reel' } 
   project.importFile = o => put(Object.assign(new FootageItem(), { name: String(o.fsName).split(/[\\/]/).pop(), file: o, mainSource: {}, width: 1600, height: 900, duration: long(o.fsName) }));
   if (version >= 23) Layer.prototype.setTrackMatte = function (m, type) { this.alive(true); this.matte = m; this.matteType = type; }; else delete Layer.prototype.setTrackMatte;
   Object.defineProperty(Layer.prototype, 'trackMatteType', { configurable: true, get() { return this.matteType; }, set(v) { this.matteType = v; this.matte = this.comp.list[this.index - 2]; } });
-  const comp = project.activeItem = project.items.addComp(name, w, h, 1, seconds, 30), app = { project, beginUndoGroup() {}, endUndoGroup() {} };
-  return { app, comp, project, run: load(app, { CompItem, FootageItem, FolderItem, PropertyType, BlendingMode: new Proxy(Object.fromEntries(MODES.map(m => [m, m])), { get: (o, k) => { if (!o[k]) throw new Error('No blending mode ' + String(k)); return o[k]; } }), TrackMatteType: { ALPHA: 'ALPHA', LUMA: 'LUMA' }, AlphaMode: { STRAIGHT: 'STRAIGHT' }, MaskMode: { NONE: 'NONE', ADD: 'ADD' }, ImportOptions: function (f) { return f; } }) };
+  const comp = project.activeItem = project.items.addComp(name, w, h, 1, seconds, 30), app = { project, beginUndoGroup() {}, endUndoGroup() {}, purge(what) { app.purged = what; } };
+  return { app, comp, project, run: load(app, { CompItem, FootageItem, FolderItem, PropertyType, BlendingMode: new Proxy(Object.fromEntries(MODES.map(m => [m, m])), { get: (o, k) => { if (!o[k]) throw new Error('No blending mode ' + String(k)); return o[k]; } }), ParagraphJustification: { LEFT_JUSTIFY: 'LEFT', CENTER_JUSTIFY: 'CENTER', RIGHT_JUSTIFY: 'RIGHT' }, TrackMatteType: { ALPHA: 'ALPHA', LUMA: 'LUMA' }, AlphaMode: { STRAIGHT: 'STRAIGHT' }, MaskMode: { NONE: 6812, ADD: 6813, SUBTRACT: 6814 }, KeyframeEase, MarkerValue, CameraLayer, LightLayer, KeyframeInterpolationType: { LINEAR: 'LINEAR', BEZIER: 'BEZIER', HOLD: 'HOLD' }, PropertyValueType: { NO_VALUE: 'NO_VALUE', CUSTOM_VALUE: 'CUSTOM_VALUE', LAYER_INDEX: 'LAYER_INDEX', MASK_INDEX: 'MASK_INDEX' }, PurgeTarget: { ALL_CACHES: 'ALL_CACHES' }, SceneEditDetectionMode: { SPLIT: 'SPLIT' }, ImportOptions: function (f) { return f; }, Shape: class { constructor() { Object.assign(this, path([])); } } }) };
 }
 // Puts a video on the timeline, at the bottom
-function clip(comp, { file, start, end, from = 0, w, h }) { comp.list.push(new Layer(comp, { name: String(file).split(/[\\/]/).pop(), hasAudio: true, audioEnabled: true, startTime: start - from, inPoint: start, outPoint: end, width: w, height: h, source: Object.assign(new FootageItem(), { file: { fsName: String(file).split('/').join('\\') }, mainSource: { isStill: false }, width: w, height: h }) })); return comp.list[comp.list.length - 1]; }
+function clip(comp, { file, start, end, from = 0, w, h, long: whole }) { comp.list.push(new Layer(comp, { name: String(file).split(/[\\/]/).pop(), hasAudio: true, audioEnabled: true, startTime: start - from, inPoint: start, outPoint: end, width: w, height: h, source: Object.assign(new FootageItem(), { file: { fsName: String(file).split('/').join('\\') }, mainSource: { isStill: false }, width: w, height: h, duration: whole, project: comp.project }) })); return comp.list[comp.list.length - 1]; }
 // Puts a mask on a layer, as drawn by hand
-function mask(l, v) { const g = l.group('ADBE Mask Parade'), n = new Node(l, g, 'ADBE Mask Atom', 'Mask ' + (g.kids.length + 1), [['ADBE Mask Shape', 'maskPath', path(v)]]); n.mode = 'ADD'; g.kids.push(n); }
-module.exports = { open, clip, mask, path, FX, Layer, REFUSED, USED };
+function mask(l, v) { const g = l.group('ADBE Mask Parade'), n = new Node(l, g, 'ADBE Mask Atom', 'Mask ' + (g.kids.length + 1), [['ADBE Mask Shape', 'maskPath', path(v)]]); n.mode = 6813; g.kids.push(n); }
+module.exports = { KeyframeEase, open, clip, mask, path, FX, Layer, REFUSED, USED };

@@ -20,13 +20,20 @@ async function study(c, label) { // look through a clip once; kept until it is r
 async function readWords(place = async wav => withScript(Captions.tidy((await hear(wav)).words), wav)) {
   const talkers = clips.filter(c => c.sound && !c.photo); if (!talkers.length) throw new Error('Talking templates need a clip with a voice. Pick a montage template for clips without sound.');
   const wav = path.join(TMP, 'auto-voice.wav'), id = clips.map(c => c.file).join('|') + $('language').value + $('model').value + $('script').value;
-  if (readWords.id === id) return readWords.words;
+  const give = () => { talkers.forEach((c, i) => { c.voice = readWords.voice[i]; }); return readWords.words; };
+  if (readWords.id === id) return give();
   say('Taking out the voice', null);
   await run(tools.ffmpeg, ['-v', 'error', '-y', ...talkers.flatMap(c => ['-i', c.file]), '-filter_complex', talkers.map((c, i) => `[${i}:a:0]aresample=16000,aformat=channel_layouts=mono,apad,atrim=0:${c.len}[a${i}]`).join(';') + ';' + talkers.map((c, i) => `[a${i}]`).join('') + `concat=n=${talkers.length}:v=0:a=1[o]`, '-map', '[o]', wav]);
-  const words = await place(wav), out = []; let base = 0;
-  if (!words.length) throw new Error('No speech found. Pick the language yourself, or use a montage template.');
-  talkers.forEach(c => { words.filter(w => w.s >= base && w.s < base + c.len).forEach(w => out.push(Object.assign({}, w, { s: w.s - base, e: Math.min(w.e - base, c.len), clip: clips.indexOf(c) }))); base += c.len; });
-  readWords.id = id; return readWords.words = out;
+  const words = await place(wav), { parts } = voiceIn(wav), out = [], voice = []; let base = 0;
+  if (!words.length) throw new Error('No words were understood. Paste what is said in the script box, or pick the language yourself.');
+  talkers.forEach(c => { words.filter(w => w.s >= base && w.s < base + c.len).forEach(w => out.push(Object.assign({}, w, { s: w.s - base, e: Math.min(w.e - base, c.len), clip: clips.indexOf(c) }))); voice.push(parts.map(([a, b]) => [Math.max(0, a - base), Math.min(c.len, b - base)]).filter(([a, b]) => b - a > 0.04)); base += c.len; });
+  Object.assign(readWords, { id, words: out, voice }); return give();
+}
+// What became of the whole recording. seconds: how long the edit is without its last card
+function whole(words, seconds) {
+  const all = clips.filter(c => c.voice), long = all.reduce((n, c) => n + c.len, 0), off = clips.filter(c => !c.voice), name = c => all.length > 1 ? path.basename(c.file) : '';
+  return (long - seconds > 0.5 ? ` Your video is ${long.toFixed(1)} seconds: ${(long - seconds).toFixed(1)} seconds without a voice were cut. To keep them, set Pauses to "Keep the whole video".` : '') + (off.length ? ` ${off.map(c => path.basename(c.file)).join(', ')} has no sound, so it was left out.` : '')
+    + noWords(all.flatMap(c => Script.missing(words.filter(w => w.clip === clips.indexOf(c)), c.voice).map(p => [...p, name(c)])));
 }
 
 // ---------- drawing ----------
@@ -35,7 +42,7 @@ const effect = name => Effects.EFFECTS.find(e => e.name === name);
 let layer = null;
 function cover(g, W, H, t, extra) { // on its own canvas, because some covers cut holes in themselves
   layer = layer || document.createElement('canvas'); layer.width = W; layer.height = H;
-  t.cover(Object.assign({ g: layer.getContext('2d'), W, H, s: 1, k: 1, a: t.a, b: t.b }, extra)); g.drawImage(layer, 0, 0);
+  t.cover(Object.assign({ g: layer.getContext('2d'), W, H, s: 1, k: 1, a: t.a, b: t.b, dir: t.dir }, extra)); g.drawImage(layer, 0, 0);
 }
 function over(g, W, H, name, s, t, len) { const e = effect(name); cover(g, W, H, e, Object.assign({ s }, Effects.at(t, len))); }
 const add = (a, b) => ({ s: a.s * (b.s || 1), x: a.x + (b.x || 0), y: a.y + (b.y || 0), r: a.r + (b.r || 0), b: a.b + (b.b || 0) });

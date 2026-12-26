@@ -2,6 +2,7 @@
 if (!process.execArgv.includes('--expose-internals')) process.exit(require('child_process').spawnSync(process.execPath, ['--expose-internals', __filename], { stdio: 'inherit' }).status); // for es3.js
 const assert = require('assert'), fs = require('fs'), path = require('path');
 assert.deepStrictEqual(require('./es3.js')(fs.readFileSync(path.join(__dirname, '..', 'host.jsx'), 'utf8')), [], 'Adobe would read host.jsx differently');
+const finish = []; // checks that take a moment
 const C = require('../captions.js'), S = require('../styles.js'), { premiere, afterEffects } = require('./fake-host.js');
 const w = (t, s, e, k) => ({ t, s, e, k });
 
@@ -57,9 +58,9 @@ const a = afterEffects(media);
 ok(a.run(`cpPlace(${JSON.stringify(__filename)}, 1.5, 1)`)); assert.strictEqual(a.comp.list[1].startTime, 1.5);
 a.app.project.activeItem = null; assert(/composition/.test(err(a.run('cpInfo()'))));
 // transitions and sounds
-const { TRANSITIONS } = require('../transitions.js'), sounds = JSON.parse(fs.readFileSync(path.join(__dirname, '../sounds/sounds.json'), 'utf8'));
+require('../transitions-more.js'); const { TRANSITIONS } = require('../transitions.js'), sounds = JSON.parse(fs.readFileSync(path.join(__dirname, '../sounds/sounds.json'), 'utf8'));
 const credits = fs.readFileSync(path.join(__dirname, '../sounds/CREDITS.md'), 'utf8');
-assert(TRANSITIONS.length >= 36);
+assert(TRANSITIONS.length >= 150); assert.strictEqual(new Set(TRANSITIONS.map(x => x.name)).size, TRANSITIONS.length, 'two transitions with one name'); TRANSITIONS.forEach(x => assert([x.move, x.cover, x.pair].filter(Boolean).length === 1, x.name));
 TRANSITIONS.forEach(x => assert(sounds.some(s => s.file === x.sound + '.wav'), `${x.name}: no sound ${x.sound}`));
 sounds.forEach(s => { assert(fs.existsSync(path.join(__dirname, '../sounds', s.file)), s.file); assert(credits.includes(`| ${s.file} |`), 'no source for ' + s.file); assert(s.peak <= s.length + 0.1); });
 const tmp = path.join(require('os').tmpdir(), 'caption-panel-check.json'), T = JSON.stringify(tmp);
@@ -70,12 +71,18 @@ move(5); assert.strictEqual(ok(p.run(`cpMove(${T})`)), '1\t0\t0');
 const [c1, c2] = p.video[0].clips, m1 = c1.components[1].properties, m2 = c2.components[1].properties;
 assert.deepStrictEqual(m1[1].keys, [[104.9, 100], [104.95, 200]], 'first clip: keys end at its out point, in source time');
 assert.deepStrictEqual(m2[1].keys, [[105, 200], [105.1, 100]]); assert.deepStrictEqual(m1[0].keys[1][1], [0.7, 0.5]); assert.strictEqual(c1.components[2].properties[0].keys.length, 2);
-assert.strictEqual(ok(p.run(`cpMove(${T})`)), '0\t1\t0', 'never touches clips that already have keyframes');
+assert.strictEqual(ok(p.run(`cpMove(${T})`)), '0\t1\t0', 'never touches keyframes that are in the way');
+{ // every cut: the middle clip moves at both ends
+  const q = premiere([0, 3, 6].map(s => ({ file: __filename, start: s, end: s + 3 })), { seconds: 9, real: true }), d = JSON.parse(fs.readFileSync(tmp)); fs.writeFileSync(tmp, JSON.stringify(Object.assign(d, { cuts: [3, 6] })));
+  assert.strictEqual(ok(q.run(`cpMove(${T})`)), '2\t0\t0'); const k = q.video[0].clips.map(c => c.components[1].properties[1].keys.map(x => [+x[0].toFixed(2), x[1]])); assert.deepStrictEqual(k, [[[2.9, 100], [2.95, 200]], [[0, 200], [0.1, 100], [2.9, 100], [2.95, 200]], [[0, 200], [0.1, 100]]]); move(5);
+}
 fs.writeFileSync(tmp, JSON.stringify([[__filename, 4.8, 0.4, 'video'], [__filename, 4.9, 0.5, 'audio']]));
 ok(p.run(`cpFiles(${T})`)); assert(p.log.some(l => l[0] === 'audio track added') && p.log.some(l => l[0] === 'sound'), 'sound goes on a free track, not over the voice');
 const ae = afterEffects([{ file: 'a', start: 0, end: 5 }, { file: 'b', start: 5, end: 10 }], { seconds: 10 });
 assert.deepStrictEqual(ok(ae.run('cpCuts()')), '5.4\n5\t2.5');
 move(5); assert.strictEqual(ok(ae.run(`cpMove(${T})`)), '1\t0\t0'); assert(ae.comp.list[2].adjustmentLayer); assert.strictEqual(ok(ae.run('cpCuts()')), '5.4\n5\t2.5', 'the adjustment layer is not a cut');
+{ const q = afterEffects([{ file: 'a', start: 0, end: 5 }, { file: 'b', start: 5, end: 10 }], { seconds: 10 }), own = q.comp.layers.add({ file: { fsName: 'D:\\p\\Captions\\Cube 2026-12-26 14-45-00.mov' }, duration: 1 }); own.startTime = 4.5; Object.assign(q.comp.layers.addText('Title'), { hasVideo: true, inPoint: 2, outPoint: 3 }); assert.strictEqual(ok(q.run('cpCuts()')), '5.4\n5\t2.5', 'its own clips and titles are not shots');
+  const r = premiere(media, { seconds: 10, tracks: 2 }), mine = { getMediaPath: () => 'D:\\p\\Captions\\Cube 2026-12-26 14-45-00.mov', out: 1 }; [2, 3].forEach(t => r.video[1].overwriteClip(mine, { seconds: t })); assert.strictEqual(ok(r.run('cpCuts()')), '5.4\n5\t2.5', 'nor in Premiere'); }
 // effects
 const { EFFECTS } = require('../effects-list.js'), { moveAt } = require('../transitions.js');
 assert(EFFECTS.length >= 36); assert.strictEqual(new Set(EFFECTS.map(e => e.name)).size, EFFECTS.length);
@@ -83,6 +90,16 @@ EFFECTS.forEach(e => {
   assert(!e.sound || sounds.some(s => s.file === e.sound + '.wav'), `${e.name}: no sound ${e.sound}`);
   if (e.move) for (const len of [0.2, e.dur, 10]) for (let f = 0; f <= len * 30; f++) { const m = moveAt({ free: e.free, move: () => e.move(f / 30, len, 1.5) }, 0, 1080, 1920); assert(Object.values(m).every(Number.isFinite) && m.s >= (e.free ? 0.001 : 1), `${e.name} at ${f}`); }
 });
+// effects that draw the footage anew
+const Pi = require('../picture-list.js').LIST; { const all = [...EFFECTS, ...Pi, ...require('../text-moves.js').LIST].map(e => e.name); assert.strictEqual(new Set(all).size, all.length, 'two effects with one name'); }
+Pi.forEach(e => {
+  assert([e.shot, e.time, e.cover].filter(Boolean).length === 1 && e.dur > 0.2, e.name); assert(!e.sound || sounds.some(s => s.file === e.sound + '.wav'), `${e.name}: no sound ${e.sound}`);
+  if (e.time && e.time.warp) for (let i = 0; i <= 200; i++) assert(e.time.warp(i / 200) >= (i ? e.time.warp((i - 1) / 200) : 0) && (i < 200 || e.time.warp(1) === 1), `${e.name} goes back at ${i}`);
+});
+// Premiere Pro and After Effects 2022 show the panels in Chromium 88
+for (const f of fs.readdirSync(path.join(__dirname, '..')).filter(f => /\.(js|css|html)$/.test(f))) {
+  const s = fs.readFileSync(path.join(__dirname, '..', f), 'utf8'), late = /structuredClone|Object\.hasOwn|\.findLast|\.at\(-|toSorted|toReversed|toSpliced|withResolvers|createConicGradient|color-mix\(|:has\(|@container|\d[dsl]vh\b|text-wrap|AbortSignal\.(timeout|any)/.exec(s); assert(!late, `${f}: ${late && late[0]} is too new for the older panels`);
+}
 fs.writeFileSync(tmp, JSON.stringify({ name: 'x', start: 6, length: 1, keys: [[0, 1, 0, 0, 0, 0], [0.5, 1.2, 0, 0, 3, 0]], pr: 'Invert', ae: 'ADBE Invert', set: { ae: { 1: 2 }, pr: { 0: 3 } } }));
 p = premiere(media, { seconds: 10 });
 assert.deepStrictEqual(ok(p.run('cpAt()')).split('\t').map(Number), [5.4, 10]);
@@ -111,7 +128,7 @@ assert(cast(grey(blue, [0.32, 0.38, 0.48])) < 0.08, 'most of the blue tint is go
 assert(G.luma(...grey(darkShot, [0.12, 0.12, 0.12])) > 0.2, 'a dark shot is lifted'); assert(/brightened/.test(darkShot.note));
 for (const l of G.LOOKS) { const fn = G.grader(good, l, 1); let was = -1; for (let i = 0; i <= 32; i++) { const c = fn(i / 32, i / 32, i / 32); assert(c.every(v => v >= 0 && v <= 1), l.name); assert(G.luma(...c) >= was - 1e-6, l.name + ' reverses brightness'); was = G.luma(...c); } }
 assert.strictEqual(G.cube((r, g, b) => [r, g, b], 3).split('\n')[2], '0.50000 0.00000 0.00000', 'red changes fastest');
-p = premiere([{ file: __filename }, { file: __filename, from: 5 }], { seconds: 10, tracks: 2, usedTracks: 1, real: true });
+p = premiere([{ file: __filename, start: 0, end: 5 }, { file: __filename, start: 5, end: 10, from: 5 }], { seconds: 10, tracks: 2, usedTracks: 1, real: true });
 p.video[1].clips.push({ projectItem: { getMediaPath: () => 'C:\\x\\Captions\\a.mov' }, start: { seconds: 0 }, end: { seconds: 9 }, inPoint: { seconds: 0 }, components: { numItems: 0 } }); p.video[1].clips.numItems = 1;
 const feet = ok(p.run('cpFootage()')).split('\n').map(l => l.split('\t')); assert.strictEqual(feet.length, 3, 'captions are not footage'); assert.strictEqual(+feet[2][4], 5);
 { // what is under a graphic: every frame knows where the clip is
@@ -156,6 +173,13 @@ const said = [['Hello', 1, 1.4], ['um', 1.5, 1.7], ['there', 1.75, 2.1], ['frien
 const chat = Au.talk(Au.TEMPLATES.find(x => x.name === 'Bold business'), reel, said, { fps: 30, length: 30 });
 assert.strictEqual(chat.shots.length, 3, 'pause and filler removed'); assert(chat.total < 75); assert.deepStrictEqual(chat.shots.flatMap(q => q.words.map(w => w.t)), ['Hello', 'there', 'friends', 'bye']);
 chat.shots.forEach(q => q.words.forEach(w => assert(w.s >= q.from / 30 - 0.001 && w.e <= (q.from + q.frames) / 30 + 0.04, 'words stay inside their shot')));
+{ // a voice that was not understood stays in the edit: only silence and "um" are cut, and nothing at all when the user wants it whole
+  const Sc = require('../script.js'), t = Au.TEMPLATES.find(x => x.name === 'Bold business'), voice = [[0.4, 30.5], [31, 38], [39.5, 47.1]], len = 47.2;
+  const late = Array.from({ length: 40 }, (_, i) => ({ t: 'w' + i, s: 31.1 + i * 0.4, e: 31.45 + i * 0.4, clip: 0 })).filter(w => w.e < 38 || w.s > 39.5), edit = (words, o, v = voice) => Au.talk(t, [{ len, voice: v }], words, Object.assign({ fps: 30, length: 999 }, o));
+  const cut = edit(late), all = edit(late, { keep: true }); assert(cut.total / 30 > 44.6 && cut.total / 30 < 45.8, 'the voice without words stays: ' + cut.total / 30); assert(Math.abs(all.total / 30 - len) < 0.3, 'whole: ' + all.total / 30);
+  [cut, all].forEach(p => { assert.strictEqual(p.shots.flatMap(s => s.words).length, late.length); p.shots.forEach((s, i) => { assert(s.frames <= (t.max + 1.3) * 30 && s.at + s.span <= len + 0.05, 'shot ' + i); assert(!i || s.at >= p.shots[i - 1].at + p.shots[i - 1].span - 0.05, 'no part comes twice'); }); });
+  assert.deepStrictEqual(Sc.missing(late, voice).map(p => p.map(Math.round)), [[0, 31]]); assert.deepStrictEqual(edit(said, {}, [[1, 2.1], [5, 6]]).shots.map(s => s.words.map(w => w.t).join(' ')), ['Hello', 'there', 'friends bye'], 'um goes with its sound');
+}
 fs.writeFileSync(tmp, JSON.stringify({ name: 'E', W: 1080, H: 1920, fps: 30, length: 3, shots: [__filename, tmp], starts: [0, 1], over: [[path.join(__dirname, 'shell.js'), 0.2, 1]], audio: [path.join(__dirname, 'gallery.html')] }));
 p = premiere(media, { usedTracks: 1 }); ok(p.run(`cpBuild(${T})`)); assert.deepStrictEqual(p.log.map(l => l[0]), ['bin', 'sequence', 'track added', 'alpha', 'place', 'sound']);
 const ae3 = afterEffects(media); ok(ae3.run(`cpBuild(${T})`)); assert.deepStrictEqual(ae3.log.find(l => l[0] === 'open'), ['open', 4]); assert.strictEqual(ae3.comp.list.length, media.length, 'the open composition is not touched');
@@ -174,9 +198,21 @@ const Sc = require('../script.js');
   assert(both.matched >= 5, 'Latin and Devanagari spellings match: ' + both.matched); assert.strictEqual(both.words.map(w => w.t).join(' '), text); both.words.forEach((w, i) => assert(!i || w.s >= both.words[i - 1].s, 'in order'));
 }
 // graphics: unique names, every field has a value, numbers keep the way they were typed
-const Gx = require('../graphics-list.js'), Ca = require('../carousel-core.js');
+const Gx = require('../graphics-list.js'), Pp = require('../graphics-paper.js'), Ca = require('../carousel-core.js');
+const page = f => [...fs.readFileSync(path.join(__dirname, '..', f), 'utf8').matchAll(/<script src="([^"]+)"/g)].map(m => m[1]), Ic = require('../icons.js'), Mp = require('../graphics-maps.js'); page('graphics.html').filter(f => /^graphics-/.test(f)).forEach(f => require('../' + f));
+assert.deepStrictEqual(page('test/graphics.html').filter(f => /^graphics-|^icons/.test(f)), page('graphics.html').filter(f => /^graphics-|^icons/.test(f)), 'the test page draws every list');
 assert.strictEqual(new Set(Gx.LIST.map(e => e.name)).size, Gx.LIST.length);
-Gx.LIST.forEach(e => { e.ask.forEach(([k]) => assert(k in e.v, e.name + ' ' + k)); if (e.sound) assert(fs.existsSync(path.join(__dirname, '../sounds', e.sound + '.wav')), e.name + ' sound'); });
+// paper: the marker finds the typed words whatever their punctuation, and a zoom through letters ends in a hole
+{ const w = 'Everybody starts. The ones who keep going, win! सानो काम गर्ने मान्छे।'.split(' '); assert.deepStrictEqual([Pp.marked(w, 'the ones who'), Pp.marked(w, 'going win'), Pp.marked(w, 'काम गर्ने मान्छे'), Pp.marked(w, 'not there'), Pp.marked(w, '')], [[2, 5], [6, 8], [9, 12], [0, 12], [0, 12]]);
+  const ring = (x, y) => { const d = Math.hypot(x - 50, y - 50); return d > 20 && d < 34; }, [x, y] = Pp.deepest(ring, 100, 100); assert(ring(x, y) && Math.abs(Math.hypot(x - 50, y - 50) - 27) < 4, 'inside the stroke: ' + [x, y]); }
+Gx.LIST.forEach(e => { if (e.check) assert(!e.check(e.v), `${e.name}: ${e.check(e.v)}`); e.ask.forEach(([k]) => assert(k in e.v, e.name + ' ' + k)); if (e.sound) assert(fs.existsSync(path.join(__dirname, '../sounds', e.sound + '.wav')), e.name + ' sound'); });
+// maps, flags and icons: places are found however they are typed, Nepal has its official border, nothing points at a missing file
+{ const at = s => { const p = Mp.place(s); return p && p.at.map(v => Math.round(v)).join(' '); }; assert.deepStrictEqual(['Pokhara', 'पोखरा', 'Birmingham, UK', '27.7, 85.3', 'काठमाडौं', 'no such place'].map(at), ['84 28', '84 28', '-2 52', '85 28', '85 28', null]);
+  assert.deepStrictEqual(['USA', 'uk', 'नेपाल', 'भारत'].map(s => Mp.country(s).id), ['USA', 'GBR', 'NPL', 'IND']); const inside = (rings, x, y) => rings.reduce((n, r) => { let on = false; r.forEach(([a, b], i) => { const [c, d] = r[(i + 1) % r.length]; if (b > y !== d > y && x < (c - a) * (y - b) / (d - b) + a) on = !on; }); return n !== on; }, false);
+  assert(inside(Mp.country('Nepal').rings, 80.6, 30.45), 'Limpiyadhura is in Nepal'); assert(!inside(Mp.country('India').rings, 80.6, 30.45) && !inside(Mp.country('China').rings, 80.6, 30.45), 'and in no other country');
+  const D = JSON.parse(fs.readFileSync(path.join(__dirname, '../data/maps.json'), 'utf8')), flags = new Set(fs.readdirSync(path.join(__dirname, '../data/flags'))); D.world.forEach(w => assert(!w.a2 || flags.has(w.a2.toLowerCase() + '.svg'), 'no flag for ' + w.name)); assert.strictEqual(D.districts.length, 77);
+  Object.entries(Ic.SAID).forEach(([k, n]) => assert(Ic.find(n) === n, `${k}: no icon ${n}`)); Ic.names().forEach(n => assert.strictEqual(Ic.find(n), n, 'an icon in the list that draws another one')); assert.deepStrictEqual([Ic.find('money'), Ic.brand('fb'), Ic.brand('googlemaps'), Ic.logo('apple'), Ic.logo('snap'), Ic.known('🔥'), Ic.known('qqqq')], ['banknote', 'Facebook', 'Google Maps', 'Apple', null, true, false]);
+  const copied = /foreach \(\$item in ([^)]+)\)/.exec(fs.readFileSync(path.join(__dirname, '../install.ps1'), 'utf8'))[1]; ['CSXS', 'fonts', 'sounds', 'music', 'data'].forEach(d => assert(copied.includes(`'${d}'`), 'the installer leaves out ' + d)); }
 assert.strictEqual(Gx.format('Rs. 1,25,000+').write(98765), 'Rs. 98,765+'); assert.strictEqual(Gx.format('४८,२५०').write(1234), '१,२३४'); assert.strictEqual(Gx.format('4.5%').write(3), '3.0%');
 assert.deepStrictEqual(Gx.rows('Jan 20\nTwo words: 1,200\n-4').map(r => [r.name, r.v]), [['Jan', 20], ['Two words', 1200], ['', -4]]);
 // carousels: every card has a real place at any time, and only existing photos are used
@@ -211,6 +247,20 @@ EFFECTS.filter(e => e.free).forEach(e => { const at = p => Object.assign({ s: 1,
 // colours: same shading, your colour; subtitle files read back the same
 const { tint } = require('../styles.js'); assert.deepStrictEqual(tint(['#ff3b6b', '#ff3b6b'], '#00aa00'), ['#00aa00', '#00aa00']); assert(tint(['#ff9ad5', '#ff4fae'], '#0000ff')[0] !== '#0000ff');
 { const w = C.fromSrt('1\r\n00:00:01,000 --> 00:00:02,000\r\n<i>नमस्ते</i> friends\r\n\r\n2\r\n00:01:00,500 --> 00:01:01,000\r\nBye'); assert.deepStrictEqual(w.map(x => x.t), ['नमस्ते', 'friends', 'Bye']); assert.strictEqual(w[2].s, 60.5); assert(Math.abs(w[1].e - 2) < 0.01); }
+// caption colours from a logo
+{
+  const Lo = require('../logo.js'), N = 80, draw = f => { const d = new Uint8ClampedArray(N * N * 4); for (let i = 0; i < N * N; i++) d.set(f(i % N, Math.floor(i / N)), i * 4); return Lo.read(d, N, N); }, clear = [0, 0, 0, 0], ring = (x, y) => Math.hypot(x - 40, y - 40), near = (a, b, why) => assert([1, 3, 5].every(i => Math.abs(parseInt(a.slice(i, i + 2), 16) - parseInt(b.slice(i, i + 2), 16)) < 14), `${why}: ${a}, not ${b}`);
+  const two = draw((x, y) => ring(x, y) > 34 ? clear : y > 40 ? [12, 38, 92, 255] : x > 40 ? [255, 164, 27, 255] : [255, 255, 255, 255]); near(two.main, '#ffa41b', 'orange'); near(two.second, '#0c265c', 'navy');
+  const paper = draw((x, y) => ring(x, y) > 30 ? [254, 254, 253, 255] : [226, 34, 40, 255]); near(paper.main, '#e22228', 'white paper is not a logo colour'); near(draw((x, y) => ring(x, y) > 20 ? [14, 120, 70, 255] : [255, 255, 255, 255]).main, '#0e7846', 'a coloured ground is');
+  const sun = draw(x => [250 - x * 1.2, 180 - x * 1.7, 40 + x * 2, 255]); assert(sun.own && !two.own && !paper.own, 'finds a gradient'); const grey = draw((x, y) => ring(x, y) > 30 ? [255, 255, 255, 255] : [17, 17, 17, 255]); assert(grey.mono);
+  for (const p of [two, paper, sun, grey, Object.assign({}, two, { main: '#0c265c', edge: '#ffffff' })]) { const k = Lo.paints(p); assert(Lo.contrast(k.edge.fill[0], k.edge.edge) >= 2.9, 'a stroke stands out from its letters: ' + [k.edge.fill[0], k.edge.edge]); [k.blend, k.plain, k.second].forEach(q => q.fill.forEach(c => assert(Lo.contrast(c, '#15181d') > 4, c + ' is too dark for a video'))); assert(Lo.contrast(k.box.ink, p.main) >= 2.3); }
+  const said = C.group('We help you grow your business fast. Save 5,000 rupees today! It is FREE for every student. Learn editing with real projects and build something people remember forever now'.split(' ').map((x, i) => w(x, i * 0.4, i * 0.4 + 0.35)), 4), kinds = (p, y) => Lo.roles(said, p, y).map((r, i) => r[said[i].key]), all = kinds(two);
+  ['blend', 'plain', 'edge'].forEach(k => assert(all.includes(k), k + ' is never used: ' + all)); all.forEach((k, i) => assert(i < 2 || k !== all[i - 1] || k !== all[i - 2], 'three the same: ' + all)); assert.strictEqual(all[said.findIndex(c => /5,000/.test(c.words[c.key].t))], 'plain', 'a number is plain');
+  const under = Array.from({ length: 40 }, () => [0.1, 0.1, 0.1, 0.1, 0.1, 0.9, 0.1, 0.1, 0, 0, 0, 0, 0, 0, 0.4, 0]); assert(kinds(Object.assign({ under }, two), 0.7).every(k => k === 'edge'), 'bright picture: stroke'); assert(kinds(Object.assign({ under }, two), 0.8).every(k => k === 'edge'), 'busy picture: stroke'); assert.deepStrictEqual(kinds(Object.assign({ under }, two), 0.2), all, 'a calm part of the same picture changes nothing');
+  said[0].words[0].look = 'edge'; assert.strictEqual(Lo.roles(said, two)[0][0], 'edge', 'your own choice for a word wins'); assert(kinds(Object.assign({ use: 'plain' }, two)).every(k => k === 'plain'));
+  const a = require('./fake-ae.js').open(), f = path.join(require('os').tmpdir(), 'cp-logo.json'), word = { text: 'Go', font: 'X', size: 100, track: 0, mid: 30, asc: 70, desc: 0, w: 120, light: 'glow', depth: '#000000', glow: '', start: 0, end: 1, keys: [[0, 300, 400, 100, 100, 0, 100, 0]] };
+  fs.writeFileSync(f, JSON.stringify([Object.assign({}, word, { fill: ['#ff0000', '#0000ff'], across: true, edge: '' }), Object.assign({}, word, { fill: ['#ffffff', '#ffffff'], edge: '#0c265c' }), { box: 'solid', color: '#ff0000', to: '#0000ff', x: 300, y: 400, w: 100, h: 50, size: 80, tilt: 0, start: 0, end: 1 }])); assert(a.run(`cpLayers(${JSON.stringify(f)})`).startsWith('OK'), 'After Effects layers'); assert.deepStrictEqual(require('./fake-ae.js').REFUSED, []); fs.unlinkSync(f);
+}
 // the reel editor: what goes where, from the words alone
 {
   const Di = require('../director.js'), Sc = require('../script.js'), IC = require('../icons.js'), at = r => r.words.map(w => w.t).join(' '), look = { max: 3, wide: 18, menu: { behind: 6, card: 11, top: 5, icons: 4, number: 5 }, number: { kind: 'big' }, icon: { kind: 'tile', where: 'above' } };
@@ -244,7 +294,7 @@ const { tint } = require('../styles.js'); assert.deepStrictEqual(tint(['#ff3b6b'
   { const calm = Au.talk({ kind: 'Talking', calm: true, cuts: ['White flash', 'Zoom in'], zoom: [1], push: 0, max: 1.5, look: 'Vivid', strength: 0.5 }, [{ len: t }], said, { fps: 30, length: 999 }).joins.map(j => j.name); assert(calm.filter(n => n === 'White flash').length === 1 && calm.filter(n => n === 'Zoom in').length > 2, 'one flash in a video: ' + calm); }
   const back = shots.shots.flatMap(s => { assert(s.words[0].first !== false, 'a shot starts inside a phrase'); return s.words; }); assert.strictEqual(back.map(w => w.t).join(' '), english); assert(back.every(w => w.id !== undefined));
   // icons and transcripts
-  'visa college money hours youtube विद्यार्थी समय परीक्षा'.split(' ').forEach(w => { const k = Di.icon(w); assert(k && (k.startsWith('brand:') ? IC.BRAND[k.slice(6)] : IC.LINE[k]), w + ': ' + k); });
+  'visa college money hours youtube विद्यार्थी समय परीक्षा'.split(' ').forEach(w => { const k = Di.icon(w); assert(k && (k.startsWith('brand:') ? IC.brand(k.slice(6)) : IC.find(k)), w + ': ' + k); }); new Set(Di.ICON.map(r => r[1])).forEach(n => assert(IC.find(n), 'no icon ' + n));
   assert.strictEqual(Sc.spoken('1\n00:00:01,000 --> 00:00:02,000\nनमस्ते [music]\n\n2\n00:00:03,000 --> 00:00:04,000\n<i>hello</i> again').replace(/\s+/g, ' '), 'नमस्ते hello again'); assert.strictEqual(Sc.spoken('0:00\nso today\n0:05 we go').replace(/\s+/g, ' '), 'so today we go');
   const beds = JSON.parse(fs.readFileSync(path.join(__dirname, '../music/music.json'), 'utf8')), from = fs.readFileSync(path.join(__dirname, '../music/CREDITS.md'), 'utf8'), looks = fs.readFileSync(path.join(__dirname, '../reel-list.js'), 'utf8');
   beds.forEach(b => assert(fs.existsSync(path.join(__dirname, '../music', b.file)) && from.includes(`| ${b.file} |`), b.file)); const used = [...looks.matchAll(/music: '([^']+)'/g)].map(m => m[1]); assert.strictEqual(used.length, 10); used.forEach(m => assert(beds.some(b => b.file === m + '.ogg'), m));
@@ -276,11 +326,54 @@ for (const make of [premiere, afterEffects]) {
   const a = afterEffects(media, { seconds: 10 }); assert.strictEqual(decodeURIComponent(ok(a.run('cpTemplate("D:\\\\t\\\\Promo.aep")'))), 'Main Comp', 'the composition nothing else uses'); const l = a.comp.list[a.comp.list.length - 1]; assert.deepStrictEqual([l.source.name, l.startTime, l.top], ['Main Comp', 5.4, true]);
   assert(/no composition/.test(err(a.run('cpTemplate("D:\\\\t\\\\empty.aep")')))); assert(/cannot open/.test(err(a.run('cpTemplate("D:\\\\t\\\\Title.mogrt")'))));
 }
+// sounds and photos: levels, still pictures, what is on the timeline, and which sound goes where
+{
+  const Fo = require('../foley.js'), On = require('../online.js'), media = [{ file: 'D:\\t\\a.mp4', start: 0, end: 5 }, { file: 'D:\\t\\b.mp4', start: 5, end: 10 }], W = path.join(__dirname, '../sounds/whoosh-01.wav'), send = d => { fs.writeFileSync(tmp, JSON.stringify(d)); return `cpFiles(${T})`; };
+  const h = premiere(media, { tracks: 2, seconds: 10 }), s = h.app.project.activeSequence; ok(h.run(send([[W, 3, 1, 'audio', -10, 2], ['D:\\t\\p.jpg', 2, 1.5, 'video', 0, 0, 80]])));
+  const heard = [...Array(s.audioTracks.numTracks).keys()].flatMap(i => [...Array(s.audioTracks[i].clips.numItems).keys()].map(j => [i, s.audioTracks[i].clips[j]])).filter(([, c]) => c.projectItem.getMediaPath() === W);
+  assert.strictEqual(heard.length, 1); assert(heard[0][0] >= 2, 'the track that was asked for, or lower'); assert(Math.abs(20 * Math.log10(heard[0][1].components[0].properties[1].getValue()) + 15 - -10) < 0.01, '-10 dB on Premiere\'s own scale');
+  const rows = () => ok(h.run('cpItems()')).split('\n').map(l => l.split('\t')), pic = rows().find(r => /p\.jpg/.test(r[6])); assert.deepStrictEqual([+pic[2], +pic[3]], [2, 3.5], 'a photo gets the length that was asked for'); assert(rows().some(r => r[0] === 'a' && /whoosh-01/.test(r[6])));
+  ok(h.run('cpGo(4.25)')); assert.strictEqual(ok(h.run('cpAt()')).split('\t')[0], '4.25'); assert.strictEqual(ok(h.run('cpFolderPick("x")')), '');
+  const a = afterEffects(media, { seconds: 10 }); ok(a.run(send([[W, 3, 1, 'audio', -6], ['D:\\t\\p.jpg', 2, 1.5, 'video', 0, 0, 80]]))); const said = ok(a.run('cpItems()')).split('\n').map(l => l.split('\t')), p2 = said.find(r => /p\.jpg/.test(r[6])); assert.deepStrictEqual([+p2[2], +p2[3]], [2, 3.5]); assert(said.some(r => r[0] === 'a' && /whoosh-01/.test(r[6]) && +r[2] === 3)); ok(a.run('cpGo(1.5)')); assert.strictEqual(a.comp.time, 1.5);
+
+  Object.values(Fo.KITS).forEach(k => Object.values(k).flat().forEach(id => assert(sounds.some(x => x.file === id + '.wav'), 'no sound ' + id))); sounds.forEach(x => assert(x.cat in Fo.LOUD, x.cat)); assert.strictEqual(new Set(sounds.map(x => x.name)).size, sounds.length, 'two sounds have the same name');
+  const cut = t => ({ t, kind: 'cut', why: 'Cut' }), come = t => ({ t, kind: 'appear', why: 'Text' }), go = t => ({ t, kind: 'move', why: 'Fast' }), many = [cut(1), cut(1.2), come(2), cut(3), go(3.6), cut(5), come(11), go(12)];
+  Object.keys(Fo.KITS).forEach(feel => Object.keys(Fo.GAP).forEach(amount => { const got = Fo.place(many, sounds, { feel, amount, busy: [5.1], voice: [[2.5, 3.5]] }), real = got.filter(x => x.why !== 'Builds up to the next one'); assert(real.length); got.forEach(x => assert(Math.abs(x.at + x.sound.peak - x.t) < 0.02 || x.at === 0, 'the loudest moment falls on the picture')); real.forEach((x, i) => { assert(!i || x.t - real[i - 1].t >= Fo.GAP[amount] - 1e-6); assert(x.t !== 5, 'that cut has a sound already'); }); assert(real.some(x => x.t === 2)); }));
+  const loud = Fo.place([cut(1), cut(3)], sounds, { voice: [[2.5, 3.5]] }); assert.strictEqual(loud[1].db - loud[0].db, Fo.LOUD[loud[1].sound.cat] - Fo.LOUD[loud[0].sound.cat] - 5, 'quieter under speech'); assert(Fo.place(many, sounds, { feel: 'Cinematic' }).some(x => x.t === 11 && x.sound.cat === 'riser')); assert.notStrictEqual(loud[0].sound, loud[1].sound); assert.strictEqual(Fo.place([{ t: 4, kind: 'appear', why: 'x', id: 'paper-12.wav' }], sounds)[0].sound.file, 'paper-12.wav');
+  const still = Array.from({ length: 120 }, (_, i) => 1 + (i % 3) * 0.2), near = still.slice(), far = still.map(v => v * 2); near[60] = 60; far[60] = far[61] = far[62] = 60; for (let i = 90; i < 100; i++) far[i] = 20 - Math.abs(i - 95) * 3; assert.deepStrictEqual(Fo.scan(near, far, 30), { cuts: [60], moves: [95] }); assert.deepStrictEqual(Fo.scan(still, still, 30), { cuts: [], moves: [] });
+  const tone = db => Float32Array.from({ length: 8000 }, (_, i) => Math.sin(i / 5) * Math.SQRT2 * 10 ** (db / 20)); assert(Math.abs(Fo.level(tone(-18), 8000, [[0, 1]])) < 0.1); assert(Math.abs(Fo.level(tone(-28), 8000, [[0, 1]]) + 10) < 0.1); assert.strictEqual(Fo.level(tone(-18), 8000, []), 0);
+
+  const o = On.SITES.openverse, c = On.SITES.commons; assert(/license=cc0%2Cpdm&/.test(o.address('photos', 'a b', true, 'tall')) && /aspect_ratio=tall/.test(o.address('photos', 'a b', true, 'tall')) && /\/audio\//.test(o.address('sounds', 'x', false)));
+  const ov = o.read({ results: [{ title: 'Peak_one.jpg', creator: 'A <b>B</b>', license: 'by', license_version: '2.0', attribution: '"Peak" by A is licensed under CC BY 2.0.', foreign_landing_url: 'https://e.org/1', url: 'https://e.org/1.jpg', thumbnail: 'https://e.org/t', width: 2000, height: 3000 }, { title: null, license: 'cc0', url: 'https://e.org/2.mp3', duration: 1500 }, { title: 'no file' }] });
+  assert.deepStrictEqual([ov.length, ov[0].name, ov[0].by, ov[0].licence, ov[1].licence, ov[1].credit, ov[1].length], [2, 'Peak one', 'A B', 'CC BY 2.0', 'CC0', '', 1.5]); assert(/licensed/.test(ov[0].credit));
+  const page = (index, code, w, h) => ({ index, title: `File:Pic_${index}.jpg`, imageinfo: [{ url: `https://e.org/${index}.jpg`, descriptionurl: `https://e.org/d${index}`, thumburl: 'https://e.org/t', width: w, height: h, extmetadata: { License: { value: code }, LicenseShortName: { value: code.toUpperCase() }, Artist: { value: '<a href="x">Some &amp; One</a>' } } }] }), answer = { query: { pages: [page(3, 'cc-by-sa-4.0', 2000, 1000), page(2, 'cc-by-4.0', 1000, 2000), page(1, 'pd', 2000, 1000)] } };
+  assert.deepStrictEqual(c.read(answer, false, '').map(x => x.name), ['Pic 1', 'Pic 2'], 'share-alike is left out'); assert.deepStrictEqual(c.read(answer, true, '').map(x => x.credit), ['']); assert.deepStrictEqual(c.read(answer, false, 'tall').map(x => x.by), ['Some & One']); assert.throws(() => c.read({ error: {} }), /busy/); assert.deepStrictEqual(c.read({}, false, ''), []);
+  finish.push((async () => {
+    const real = On.get, asked = []; await assert.rejects(On.get('file:///C:/Windows/win.ini'), /web address/);
+    On.get = async u => { asked.push(u); if (/openverse/.test(u)) throw Object.assign(new Error('enough'), { status: 429 }); return Buffer.from(JSON.stringify(answer)); };
+    assert.strictEqual((await On.search('photos', 'hill', false)).length, 2, 'one site used up, the other answers'); await On.search('photos', 'hill', false); assert.strictEqual(asked.length, 4, 'half an answer is asked for again');
+    On.get = async u => { asked.push(u); return Buffer.from(JSON.stringify(/openverse/.test(u) ? { results: [] } : answer)); }; await On.search('photos', 'hill', false); await On.search('photos', 'Hill', false); assert.strictEqual(asked.length, 6, 'a full answer is kept');
+    On.get = async () => { throw new Error('No answer'); }; await assert.rejects(On.search('sounds', 'x', true), /No answer/); On.get = real;
+  })());
+}
 // every panel is in the manifest and in the tool bar, and loads files that exist
 {
   const manifest = fs.readFileSync(path.join(__dirname, '../CSXS/manifest.xml'), 'utf8'), bar = fs.readFileSync(path.join(__dirname, '../common.js'), 'utf8'), pages = fs.readdirSync(path.join(__dirname, '..')).filter(f => f.endsWith('.html'));
   pages.forEach(f => { const id = f === 'index.html' ? 'main' : f.slice(0, -5); assert(manifest.includes(`<MainPath>./${f}</MainPath>`) && manifest.split(`"com.captionpanel.${id}"`).length === 3, f); assert(new RegExp(`\\b${id}: '`).test(bar), id); [...fs.readFileSync(path.join(__dirname, '..', f), 'utf8').matchAll(/(?:src|href)="([^"#]+)"/g)].forEach(m => assert(fs.existsSync(path.join(__dirname, '..', m[1])), `${f}: ${m[1]}`)); });
-  assert.strictEqual(pages.length, 10);
+  assert.strictEqual(pages.length, 12);
+  const blame = new Function('path', bar.match(/^function blame[\s\S]*?\n}/m)[0] + '; return blame;')(path); // which file is the reason
+  assert.strictEqual(blame('[in#0 @ 01] Error opening input: No such file or directory\nError opening input file D:/no folder/a. b.mp4.\r\nError opening input files: No such file or directory'), '"a. b.mp4" was not found. It may have been moved, renamed or deleted.');
+  assert.strictEqual(blame('[mov @ 01] moov atom not found\nC:/x/broken.mp4: Invalid data found when processing input\n'), '"broken.mp4" cannot be read. It may be damaged.'); assert.strictEqual(blame('one\ntwo\nthree\nfour\n'), 'two three four');
 }
+{ // recordings lined up by their sound, and mistakes in an edit
+  const T = require('../timing.js'), rate = 8000; let r = 7; const rnd = () => (r = r * 16807 % 2147483647) / 2147483647, src = new Float32Array(rate * 30);
+  for (let t = 0; t < 30; t += 0.08 + rnd() * 0.5) { const at = Math.floor(t * rate), f = 200 + rnd() * 900, a = 0.2 + rnd(); for (let i = 0; i < 1200 && at + i < src.length; i++) src[at + i] += a * Math.sin(i * f * 6.283 / rate) * Math.exp(-i / 300); }
+  const take = (a, b, loud, hiss) => T.onsets(src.slice(a * rate, b * rate).map(x => x * loud + (rnd() - 0.5) * hiss), rate);
+  [[0, 30, 10, 18], [5, 15, 0, 30], [10, 28, 3.21, 18]].forEach(([a, b, c, d]) => assert(Math.abs(T.offset(take(a, b, 1, 0.05), take(c, d, 0.05, 0.004)) - (c - a)) < 0.011, `${c} against ${a}`)); assert.strictEqual(T.offset(take(0, 10, 1, 0.05), take(18, 28, 1, 0.05)), null, 'two different moments');
+  const v = (from, to, path = '') => ({ kind: 'v', from, to, path, name: 'Shot' }), a = (from, to) => ({ kind: 'a', from, to, path: '', name: 'Music' }), told = (...q) => T.problems(...q).map(p => p.text);
+  assert.deepStrictEqual(told([v(0, 4), v(4, 9), a(0, 9)], 30), []); assert.deepStrictEqual(told([v(1, 4), v(3, 5), v(5.5, 5.5 + 1 / 30), a(0, 7)], 30), ['Black for 1 s', 'Black for 0.5 s', '"Shot" shows for a single frame', 'The sound goes on 1.5 s after the picture']);
+  assert.deepStrictEqual(told([v(0, 4, 'x'), v(4, 5, 'x'), a(0, 3)], 30, 6, () => false), ['The file of "Shot" is missing', 'No sound for the last 2 s', 'Black for the last 1 s of the composition']); assert.deepStrictEqual(told([a(0, 3)], 30), ['There is no picture on the timeline']);
+}
+require('./tools-check.js'); require('./shapes-check.js');
 fs.unlinkSync(tmp);
-console.log('All checks passed:', S.PRESETS.length, 'styles,', Object.keys(S.FONTS).length, 'fonts,', TRANSITIONS.length, 'transitions,', EFFECTS.length, 'effects,', require('../text-moves.js').LIST.length, 'text moves,', G.LOOKS.length, 'grades,', Au.TEMPLATES.length, 'templates,', sounds.length, 'sounds,', Gx.LIST.length, 'graphics,', Ca.TEMPLATES.length, 'carousels');
+Promise.all(finish).then(() => console.log('All checks passed:', S.PRESETS.length, 'styles,', Object.keys(S.FONTS).length, 'fonts,', TRANSITIONS.length, 'transitions,', EFFECTS.length + Pi.length, 'effects,', require('../text-moves.js').LIST.length, 'text moves,', G.LOOKS.length, 'grades,', Au.TEMPLATES.length, 'templates,', sounds.length, 'sounds,', Gx.LIST.length, 'graphics,', Ca.TEMPLATES.length, 'carousels')).catch(e => { console.error(e); process.exit(1); });

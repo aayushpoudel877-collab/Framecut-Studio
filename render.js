@@ -14,6 +14,8 @@
       const face = new FontFace('CP-' + id, `url("fonts/${f.file}.ttf")`);
       document.fonts.add(await face.load());
     }));
+    // These four draw Nepali digits in English shapes, so their digits come from another font
+    await Promise.all(['poppins', 'semibold', 'khand', 'rozha'].map(async id => document.fonts.add(await new FontFace('CP-' + id, 'url("fonts/Baloo2-ExtraBold.ttf")', { unicodeRange: 'U+0966-096F' }).load())));
   }
 
   const rgb = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
@@ -136,42 +138,44 @@
   }
 
   function drawText(ctx, text, x, y, size, asc, desc, p) {
-    const [c1, c2] = p.fill, e = p.glow, lit = e || c2, dark = (a, k = '#000000') => alpha(e || k, a);
+    const [c1, c2] = p.fill, e = p.glow, lit = e || p.lit || c2, dark = (a, k = '#000000') => alpha(e || k, a);
     const grad = (...stops) => { const g = p.across ? ctx.createLinearGradient(x, 0, x + ctx.measureText(text).width, 0) : ctx.createLinearGradient(0, y - asc, 0, y + desc * 0.6); stops.forEach(([o, c]) => g.addColorStop(o, c)); return g; };
     const fill = f => { ctx.fillStyle = f; ctx.fillText(text, x, y); };
     const stroke = (c, w) => { ctx.strokeStyle = c; ctx.lineWidth = w; ctx.strokeText(text, x, y); };
     const shadow = (c, b, dy) => { ctx.shadowColor = c; ctx.shadowBlur = b; ctx.shadowOffsetY = dy || 0; };
-    const off = () => shadow('transparent', 0);
+    const off = () => shadow('transparent', 0), edged = () => { if (p.edge) stroke(p.edge, size * 0.17); }; // a stroke under the letters, over their light
     const body = grad([0.1, c1], [1, c2]);
 
     switch (p.light) {
       case 'glow':
         shadow(alpha(lit, 0.75), size * 0.55 * (p.wide || 1)); fill(c2);
         shadow(alpha(lit, 0.9), size * 0.2 * (p.wide || 1)); fill(c2);
-        off(); fill(body);
+        off(); edged(); fill(body);
         break;
       case 'neon':
         shadow(lit, size * 0.6); stroke(lit, size * 0.03); fill(c2);
         shadow(lit, size * 0.25); fill(c2);
+        if (p.edge) { off(); edged(); }
         shadow(c1, size * 0.08); fill(mix(c1, '#ffffff', 0.86));
         off();
         break;
       case 'shine':
         shadow('rgba(0,0,0,.6)', size * 0.14, size * 0.05); fill(c2);
-        off();
+        off(); edged();
         fill(grad([0, c1], [0.42, mix(c1, c2, 0.45)], [0.5, c2], [0.56, mix(c2, '#000000', 0.12)], [0.8, mix(c1, c2, 0.4)], [1, c1]));
         ctx.save(); ctx.globalAlpha = 0.55; stroke(grad([0, '#ffffff'], [0.35, 'rgba(255,255,255,0)']), size * 0.014); ctx.restore();
         break;
       case 'depth': {
         const side = e || p.depth || mix(c2, '#000000', 0.55), n = Math.ceil(size * 0.1);
         shadow('rgba(0,0,0,.55)', size * 0.16, size * 0.14); fill(side); off();
+        if (p.edge) { ctx.save(); ctx.translate(0, n); edged(); ctx.restore(); edged(); }
         for (let i = n; i > 0; i--) { ctx.fillStyle = side; ctx.fillText(text, x, y + i); }
         fill(body);
         ctx.save(); ctx.globalAlpha = 0.6; stroke(grad([0, '#ffffff'], [0.3, 'rgba(255,255,255,0)']), size * 0.016); ctx.restore();
         break;
       }
       case 'outline':
-        shadow('rgba(0,0,0,.45)', size * 0.08, size * 0.05); stroke(e || '#000000', size * 0.2); off();
+        shadow('rgba(0,0,0,.45)', size * 0.08, size * 0.05); stroke(p.edge || e || '#000000', size * 0.2); off();
         fill(body);
         break;
       case 'halo': // a white edge with coloured light around it
@@ -182,17 +186,18 @@
           ctx.strokeStyle = alpha(e || c1, a); ctx.lineWidth = size * 0.012;
           ctx.strokeText(text, x, y + d * k * size * 0.13);
         }
-        shadow('rgba(0,0,0,.5)', size * 0.1); fill(body); off();
+        shadow('rgba(0,0,0,.5)', size * 0.1); if (p.edge) { edged(); off(); } fill(body); off();
         break;
       case 'rgb':
+        edged();
         ctx.fillStyle = e || '#ff1744'; ctx.fillText(text, x - size * 0.04, y);
         ctx.fillStyle = '#00e5ff'; ctx.fillText(text, x + size * 0.04, y + size * 0.012);
         fill(body);
         break;
       case 'shadow':
-        shadow(dark(0.65), size * 0.2, size * 0.04); fill(body); off();
+        shadow(dark(0.65), size * 0.2, size * 0.04); if (p.edge) { edged(); off(); } fill(body); off();
         break;
-      default: fill(body);
+      default: edged(); fill(body);
     }
   }
 
@@ -211,7 +216,7 @@
     drop: (p, z) => ({ dy: -(1 - bounce(p)) * z * 0.9, a: clamp(p * 5, 0, 1) }),
     flip: p => ({ sy: Math.max(0.02, back(p)), a: clamp(p * 4, 0, 1) }),
     whip: (p, z) => ({ dx: -(1 - out(out(p))) * z * 1.6, r: (1 - out(p)) * -0.08, a: clamp(p * 3, 0, 1), b: (1 - out(p)) * z * 0.08 }),
-    roll: (p, z) => ({ dy: (1 - back(p)) * z, clip: true }),
+    roll: (p, z) => ({ dy: (1 - back(p)) * z, clip: p < 1 }),
     flicker: p => ({ a: p >= 1 ? 1 : [0.9, 0.1, 0.7, 0.2, 1, 0.45, 1][Math.floor(p * 7)] }),
   };
   const LETTERS = { letters: 'rise', focus: 'blur', type: 'cut' };
@@ -226,9 +231,10 @@
     return m;
   }
 
-  function boxShape(ctx, type, color, n, g, u) {
+  function boxShape(ctx, type, color, n, g, u, to) { // to: a second colour, blended from left to right
     const z = n.size, w = n.w, x = n.x - w / 2, top = n.y - n.asc, h = n.asc + n.desc, px = z * 0.2, py = z * 0.15;
     ctx.save();
+    if (to) { const f = ctx.createLinearGradient(x - px, 0, x + w + px, 0); f.addColorStop(0, color); f.addColorStop(1, to); color = f; }
     ctx.fillStyle = ctx.strokeStyle = color;
     ctx.lineCap = ctx.lineJoin = 'round';
     const round = (X, Y, Wd, Ht, r) => { r = Math.min(r, Wd / 2, Ht / 2); ctx.beginPath(); ctx.moveTo(X + r, Y); ctx.arcTo(X + Wd, Y, X + Wd, Y + Ht, r); ctx.arcTo(X + Wd, Y + Ht, X, Y + Ht, r); ctx.arcTo(X, Y + Ht, X, Y, r); ctx.arcTo(X, Y, X + Wd, Y, r); ctx.closePath(); };
@@ -266,7 +272,18 @@
     const keyPaint = { fill: st.fill, light: st.light, depth: st.depth, glow: st.glow };
     const sideLight = st.light === 'outline' ? 'outline' : st.light === 'flat' && st.layout === 'bubble' ? 'flat' : 'shadow';
     const sidePaint = { fill: [st.other, st.other], light: sideLight, glow: st.light === sideLight ? st.glow : undefined };
-    [keyPaint, sidePaint].forEach(p => { p.id = p.fill.join() + p.light + (p.depth || '') + (p.glow || ''); });
+    const named = p => { p.id = [p.fill, p.light, p.depth, p.glow, p.edge, p.lit, p.across].join(); return p; };
+    [keyPaint, sidePaint].forEach(named);
+    // Colours from a logo: each word has its own paint, the style keeps its light, box and movement
+    const dye = st.logo && root.Logo.paints(st.logo), kinds = st.logo && root.Logo.roles(caps, st.logo, st.y), made = {}, inked = st.box === 'solid' || st.box === 'marker';
+    const paintFor = (ci, n, lit) => {
+      if (!dye) return lit ? keyPaint : sidePaint;
+      let kind = kinds[ci][n.i]; const light = lit ? st.light : sideLight;
+      if (lit && inked) kind = 'ink'; else if (st.follow) kind = !lit ? (kinds[ci].includes('firm') ? 'firm' : '') : !kind || kind === 'firm' ? 'plain' : kind;
+      const id = kind + light; if (made[id]) return made[id];
+      return made[id] = named(Object.assign({ light, fill: [st.other, st.other], depth: light === 'depth' ? mix(st.logo.main, '#000000', 0.5) : undefined }, kind === 'ink' ? { fill: [dye.box.ink, dye.box.ink] } : dye[kind]));
+    };
+    const boxFor = ci => !dye ? { color: st.boxColor } : !inked ? { color: dye.plain.fill[0], to: kinds[ci].includes('blend') ? dye.blend.fill[1] : '' } : { color: st.logo.main, to: kinds[ci].includes('blend') ? dye.box.to : '' };
     const emojiPaint = { fill: ['#ffffff', '#ffffff'], light: 'shadow', id: 'emoji' };
     const get = i => { if (!layouts.has(i)) layouts.set(i, layout(caps[i], st, W, H)); return layouts.get(i); };
     const activeUnit = (L, t) => { let k = 0; L.units.forEach((n, j) => { if (t >= n.start) k = j; }); return k; };
@@ -292,7 +309,7 @@
             g = 1;
           }
           if (st.follow) { const line = L.units.filter(v => v.y === n.y); at = Object.assign({}, at, { asc: Math.max(...line.map(v => v.asc)), desc: Math.max(...line.map(v => v.desc)) }); }
-          list.push({ box: st.box, n: at, g, a: fade, dy: 0, key: true });
+          list.push(Object.assign({ box: st.box, n: at, g, a: fade, dy: 0, key: true }, boxFor(ci)));
         }
       }
 
@@ -300,7 +317,7 @@
         const start = together ? cap.start : Math.max(n.start, cap.start);
         if (t < start) return;
         const lit = st.follow ? j === act : n.role === 'key';
-        const paint = lit ? keyPaint : sidePaint, font = lit && !st.follow ? st.font : n.font;
+        const paint = paintFor(ci, n, lit), font = lit && !st.follow ? st.font : n.font;
         const perLetter = LETTERS[st.motion];
         const mid = (n.asc - n.desc) / 2; // scale around the middle of the letters, not the baseline
         const push = (text, x, m) => { if (m.a > 0.004) list.push(Object.assign({ text, key: lit, font, size: n.size, asc: n.asc, desc: n.desc, paint, x, y: n.y, mid }, m)); };
@@ -337,11 +354,11 @@
           ctx.translate(0, o.dy);
           if (o.a < 1) { // boxShape sets its own opacity, so fade it through a separate picture
             const c = document.createElement('canvas'); c.width = W; c.height = H;
-            boxShape(c.getContext('2d'), o.box, st.boxColor, o.n, o.g, u); ctx.drawImage(c, 0, 0);
-          } else boxShape(ctx, o.box, st.boxColor, o.n, o.g, u);
+            boxShape(c.getContext('2d'), o.box, o.color || st.boxColor, o.n, o.g, u, o.to); ctx.drawImage(c, 0, 0);
+          } else boxShape(ctx, o.box, o.color || st.boxColor, o.n, o.g, u, o.to);
         } else {
           const s = sprite(o.text, o.font, o.size, o.paint, o.asc, o.desc);
-          if (o.clip) { ctx.beginPath(); ctx.rect(0, o.y - o.asc - o.size * 0.06, W, o.asc + o.desc + o.size * 0.12); ctx.clip(); }
+          if (o.clip) { ctx.beginPath(); { const pad = o.size * (o.paint.edge ? 0.12 : 0.06); ctx.rect(0, o.y - o.asc - pad, W, o.asc + o.desc + pad * 2); } ctx.clip(); }
           if (o.b > 0.4) ctx.filter = `blur(${o.b.toFixed(1)}px)`;
           ctx.translate(o.x + o.dx, o.y - o.mid + o.dy);
           ctx.rotate(o.r); ctx.scale(o.sx, o.sy);
@@ -353,7 +370,7 @@
     }
 
     // Two frames with the same signature look the same, so the export can reuse the pixels.
-    const sig = list => list.map(o => o.box ? ['b', o.n.x.toFixed(1), o.n.y.toFixed(1), o.n.w.toFixed(1), o.g.toFixed(3), o.a.toFixed(3), o.dy.toFixed(1)].join()
+    const sig = list => list.map(o => o.box ? ['b', o.color, o.to, o.n.x.toFixed(1), o.n.y.toFixed(1), o.n.w.toFixed(1), o.g.toFixed(3), o.a.toFixed(3), o.dy.toFixed(1)].join()
       : [o.text, o.paint.id, (o.x + o.dx).toFixed(1), (o.y + o.dy).toFixed(1), o.sx.toFixed(3), o.sy.toFixed(3), o.r.toFixed(3), o.a.toFixed(3), o.b.toFixed(1)].join()).join('|');
 
     // Editable text layers for After Effects: same places and times, one layer per word.
@@ -363,26 +380,27 @@
       caps.forEach((cap, ci) => {
         const L = get(ci), together = st.follow || st.layout === 'bubble';
         const add = (n, lit, start, end, still) => {
-          const mid = (n.asc - n.desc) / 2, keys = [], paint = lit ? keyPaint : sidePaint;
+          const mid = (n.asc - n.desc) / 2, keys = [], paint = paintFor(ci, n, lit), neon = paint.light === 'neon';
+          const [a, z] = still ? [cap.start, cap.end] : [start, end]; // the word being said comes and goes with its caption
           const at = t => {
-            const m = still ? Object.assign(move('cut', t, start, end, n.size), { sx: 1.08, sy: 1.08 }) : move(name, t, start, end, n.size);
+            const m = move(name, t, a, z, n.size); if (still) { m.sx *= 1.08; m.sy *= 1.08; }
             const [x, y] = turn(L, n.x + m.dx, n.y - mid + m.dy);
             keys.push([t, x, y, m.sx * 100, m.sy * 100, m.r * 180 / Math.PI + st.tilt, m.a * 100, m.b].map(v => +v.toFixed(3)));
           };
-          if (still || name === 'cut') at(start);
+          if (name === 'cut') at(start);
           else {
-            const times = [];
-            for (let t = start; t < start + IN; t += frame) times.push(t);
-            times.push(start + IN, end - FADE);
+            const times = [start];
+            for (let t = a; t < a + IN; t += frame) times.push(t);
+            times.push(a + IN, z - FADE);
             const last = end - 0.001; // a short word can end while it is still coming in
             times.filter(t => t >= start && t < last - 0.005).sort((a, b) => a - b).filter((t, i, l) => !i || t - l[i - 1] > 0.005).concat(last).forEach(at);
           }
           const f = lit && !st.follow ? st.font : n.font;
-          res.push({ text: n.text, font: FONTS[isDev(n.text) ? FONTS[f].dev : f].file, size: +n.size.toFixed(1), track: TIGHT.has(f) && !isDev(n.text) ? -35 : 0, mid: +mid.toFixed(1), asc: +n.asc.toFixed(1), desc: +n.desc.toFixed(1), fill: paint.fill, light: paint.light, depth: paint.glow || paint.depth || mix(paint.fill[1], '#000000', 0.55), glow: paint.glow || '', start, end, keys });
+          res.push({ text: n.text, font: FONTS[isDev(n.text) ? FONTS[f].dev : f].file, size: +n.size.toFixed(1), track: TIGHT.has(f) && !isDev(n.text) ? -35 : 0, mid: +mid.toFixed(1), asc: +n.asc.toFixed(1), desc: +n.desc.toFixed(1), fill: neon ? [0, 0].map(() => mix(paint.fill[0], '#ffffff', 0.86)) : paint.fill, across: !!paint.across, w: +n.w.toFixed(1), edge: paint.edge || '', light: paint.light, depth: paint.glow || paint.depth || mix(paint.fill[1], '#000000', 0.55), glow: paint.glow || paint.lit || (neon ? paint.fill[1] : ''), start, end, keys });
         };
         const box = (type, n, start, end) => {
           const [x, y] = turn(L, n.x, n.y - (n.asc - n.desc) / 2);
-          res.push({ box: type, color: type === 'glass' ? '#12141a' : st.boxColor, x, y, w: n.w, h: n.asc + n.desc, size: n.size, tilt: st.tilt, start, end });
+          const b = boxFor(ci); res.push({ box: type, color: type === 'glass' ? '#12141a' : b.color, to: type === 'glass' ? '' : b.to || '', x, y, w: n.w, h: n.asc + n.desc, size: n.size, tilt: st.tilt, start, end });
         };
         const line = n => { const l = L.units.filter(v => v.y === n.y); return Object.assign({}, n, { asc: Math.max(...l.map(v => v.asc)), desc: Math.max(...l.map(v => v.desc)) }); };
         if (st.layout === 'bubble') box('glass', { x: L.box.x + L.box.w / 2, y: L.box.y + L.box.h, w: L.box.w, asc: L.box.h, desc: 0, size: L.units[0].size }, cap.start, cap.end);

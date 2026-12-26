@@ -13,6 +13,6 @@ module.exports = src => {
     if (n.type === 'MemberExpression' && !n.computed && RESERVED.test(n.property.name) || n.type === 'Property' && RESERVED.test(n.key.name)) say('reserved word as a name', n);
     if (/^(For|ForIn|While|DoWhile)Statement$|^Function/.test(n.type)) inSwitch = false; else if (n.type === 'SwitchStatement') inSwitch = true;
     for (const k in n) if (k !== 'loc') [].concat(n[k]).forEach(x => x && typeof x === 'object' && walk(x, inSwitch));
-  })(parse(src, { ecmaVersion: 3, locations: true, preserveParens: true }), false);
+  })(parse(src, { ecmaVersion: 3, allowReserved: false, locations: true, preserveParens: true }), false);
   return bad;
 };

@@ -85,9 +85,9 @@ async function make() {
   const t = T[now], [app, project] = (await host('cpHome()')).split('\t').map(decodeURIComponent), [W, H] = $('shape').value.split('x').map(Number), info = { W, H, rate: '30/1', fps: FPS, project, app }, length = +$('length').value;
   if (t.kind === 'Photos' && clips.length < 3) throw new Error(`${t.name} needs at least 3 photos or clips.`);
   for (let i = 0; i < clips.length; i++) await study(clips[i], `Watching clip ${i + 1} of ${clips.length}`);
-  let grid = { every: 0.5 }, plan, start = 0;
+  let grid = { every: 0.5 }, plan, words, start = 0;
   if (song) { say('Finding the beat', null); grid = await readSong(); }
-  if (t.kind === 'Talking') plan = Auto.talk(t, clips, await readWords(), { fps: FPS, length });
+  if (t.kind === 'Talking') plan = Auto.talk(t, clips, words = await readWords(), { fps: FPS, length, keep: $('pauses').value === 'keep' });
   else { plan = Auto.montage(t, clips, { fps: FPS, every: grid.every, length, turn }); if (song) start = Auto.songStart(grid, t.drop, length); }
   if (!plan.shots.length) throw new Error('No usable moments were found in these clips.');
   const name = stampName(t.name), dir = path.join(outFolder(info, 'Auto-edit'), name); fs.mkdirSync(dir);
@@ -100,7 +100,7 @@ async function make() {
   Object.assign(made, { shots, texts, audio, video: done.out });
   $('result').src = 'file:///' + done.small.replace(/\\/g, '/'); $('result').hidden = false; $('preview').hidden = true;
   $('add').hidden = $('again').hidden = false;
-  say(`Done: ${shots.length} shots, ${(plan.total / FPS).toFixed(1)} seconds. Watch it, then put it on the timeline.` + (song || t.kind === 'Talking' ? '' : ' There is no music yet, so add a song here or a trending sound when you post.') + (t.kind === 'Talking' ? scriptNote + personNote : ''));
+  say(`Done: ${shots.length} shots, ${(plan.total / FPS).toFixed(1)} seconds. Watch it, then put it on the timeline.` + (song || t.kind === 'Talking' ? '' : ' There is no music yet, so add a song here or a trending sound when you post.') + (t.kind === 'Talking' ? (plan.total / FPS < length ? whole(words, plan.total / FPS) : ` It stops at ${length} seconds because of Length. Pick Whole talk to have all of it.`) + scriptNote + personNote : ''));
   $('result').play().catch(() => {});
 }
 const press = fresh => busy(async () => { working = true; if (fresh) turn++; else turn = 0; $('add').hidden = $('again').hidden = true; try { await make(); } catch (e) { made = null; throw e; } finally { working = false; } });

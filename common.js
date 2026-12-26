@@ -12,6 +12,8 @@ try { tools = Object.assign(tools, JSON.parse(fs.readFileSync(path.join(HERE, 'c
 
 // ---------- talking to the app ----------
 let lastCall = '', fault = null; // for "Copy details"
+// Premiere Pro and After Effects 2022 to 2024 show panels in an older browser that cannot draw rounded rectangles
+if (!CanvasRenderingContext2D.prototype.roundRect) CanvasRenderingContext2D.prototype.roundRect = function (x, y, w, h, r = 0) { r = Math.max(0, Math.min(r, Math.abs(w) / 2, Math.abs(h) / 2)); this.moveTo(x + r, y); this.arcTo(x + w, y, x + w, y + h, r); this.arcTo(x + w, y + h, x, y + h, r); this.arcTo(x, y + h, x, y, r); this.arcTo(x, y, x + w, y, r); this.closePath(); };
 function host(call) {
   lastCall = call.slice(0, 300);
   return new Promise((ok, no) => window.__adobe_cep__.evalScript(call, r => {
@@ -31,12 +33,17 @@ async function readTimeline() {
   const [h, ...clips] = (await host('cpInfo()')).split('\n').map(l => l.split('\t').map(decodeURIComponent));
   return {
     app: h[0], W: +h[1], H: +h[2], rate: h[3] + '/' + h[4], fps: h[3] / h[4], length: +h[5], project: h[6], name: h[7], skipped: +h[8],
-    clips: clips.map(c => ({ file: c[0], start: +c[1], end: +c[2], from: +c[3], speed: +c[4] })).filter(c => path.dirname(c.file) !== path.join(HERE, 'sounds')), // not our own effects
+    clips: clips.map(c => ({ file: c[0], start: +c[1], end: +c[2], from: +c[3], speed: +c[4] })).filter(c => path.dirname(c.file) !== path.join(HERE, 'sounds') && path.basename(path.dirname(c.file)) !== 'Sounds and photos'), // not our own effects
   };
 }
 
 // ---------- running tools ----------
 let job = null, stopped = false;
+// What ffmpeg says, in plain words when a file is the reason
+function blame(err) {
+  const m = /Error opening input file (.+)\.\s*$/m.exec(err) || /^(.+): (?:No such file or directory|Invalid data found when processing input)\s*$/m.exec(err);
+  return m ? `"${path.basename(m[1])}" ${/No such file/.test(err) ? 'was not found. It may have been moved, renamed or deleted.' : 'cannot be read. It may be damaged.'}` : err.trim().split('\n').slice(-3).join(' ');
+}
 function run(cmd, args, onLine, cwd) {
   return new Promise((ok, no) => {
     const p = job = spawn(cmd, args, { windowsHide: true, cwd });
@@ -44,7 +51,7 @@ function run(cmd, args, onLine, cwd) {
     p.stdout.on('data', d => { buf += d; const l = buf.split(/\r?\n/); buf = l.pop(); if (onLine) l.forEach(onLine); });
     p.stderr.on('data', d => { err = (err + d).slice(-4000); });
     p.on('error', e => no(new Error(e.code === 'ENOENT' ? `${cmd} was not found. Run Install.bat again.` : e.message)));
-    p.on('close', code => { job = null; code === 0 ? ok() : no(new Error(stopped ? 'Cancelled.' : err.trim().split('\n').slice(-3).join(' ') || `${cmd} stopped with code ${code}`)); });
+    p.on('close', code => { job = null; code === 0 ? ok() : no(new Error(stopped ? 'Cancelled.' : blame(err) || `${cmd} stopped with code ${code}`)); });
   });
 }
 function stop() {
@@ -95,6 +102,21 @@ async function busy(work) {
 addEventListener('beforeunload', stop); // closing the panel must not leave Whisper running
 $('cancel').onclick = () => $('cancel').textContent === 'Close' ? say('') : stop();
 
+// Everything that can be heard on the timeline, in one file
+function mixArgs(info, wav) {
+  const args = ['-v', 'error', '-y'], chain = [];
+  info.clips.forEach((c, i) => {
+    args.push('-ss', String(Math.max(c.from, 0)), '-t', String((c.end - c.start) * c.speed), '-i', c.file);
+    const tempo = [];
+    let s = c.speed;
+    while (s < 0.5) { tempo.push('atempo=0.5'); s /= 0.5; }
+    if (Math.abs(s - 1) > 0.001) tempo.push('atempo=' + s);
+    chain.push(`[${i}:a:0]` + ['aresample=16000', 'aformat=channel_layouts=mono', ...tempo, `adelay=${Math.round(c.start * 1000)}`].join(',') + `[a${i}]`);
+  });
+  const all = info.clips.map((c, i) => `[a${i}]`).join('');
+  return [...args, '-filter_complex', `${chain.join(';')};${all}amix=inputs=${info.clips.length}:normalize=0[out]`, '-map', '[out]', '-ac', '1', '-ar', '16000', wav];
+}
+
 // Speech to words, on this PC. Uses the panel's #language and #model menus.
 async function hear(wav) {
   const json = path.join(TMP, 'words.json');
@@ -113,15 +135,20 @@ async function hear(wav) {
   return JSON.parse(fs.readFileSync(json, 'utf8'));
 }
 
+// The parts of a 16 kHz recording with a voice, and its length in seconds
+function voiceIn(wav) { const b = fs.readFileSync(wav), at = b.indexOf('data') + 8, s = new Float32Array((b.length - at) >> 1); for (let i = 0; i < s.length; i++) s[i] = b.readInt16LE(at + i * 2) / 32768; return { parts: Script.voiced(s, 16000), length: s.length / 16000 }; }
+const minute = t => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
+// Says where someone talks but no words were found. list: [[start, end, clip name or nothing], ...]
+const noWords = list => list.length ? ` No words were understood ${list.slice(0, 3).map(([a, b, n]) => `from ${minute(a)} to ${minute(b)}${n ? ' in ' + n : ''}`).join(', ')}${list.length > 3 ? ' and in more places' : ''}, so there are no captions there. ${$('script').value.trim() ? 'Check that your transcript has all that is said.' : 'Paste the transcript to fill that in.'}` : '';
+
 // The editor's own script, put on the voice. Without a script the heard words are used as they are.
 let scriptNote = '';
 function withScript(heard, wav) {
   const text = Script.spoken($('script').value); scriptNote = '';
-  if (!text) { if ($('model').value === 'none') throw new Error('Paste your script first, or pick another accuracy.'); return heard; }
-  const b = fs.readFileSync(wav), at = b.indexOf('data') + 8, s = new Float32Array((b.length - at) >> 1); for (let i = 0; i < s.length; i++) s[i] = b.readInt16LE(at + i * 2) / 32768;
-  const parts = Script.voiced(s, 16000), r = Script.fit(text, heard, parts, s.length / 16000);
+  if (!text) { if ($('model').value === 'none') throw new Error('Paste your script first, or pick another accuracy.'); if (heard.some(w => /[\u0900-\u097F]/.test(w.t))) scriptNote = ' Nepali and Hindi words are often heard wrong, so read them first. With your transcript pasted in, the words are exact.'; return heard; }
+  const { parts, length } = voiceIn(wav), r = Script.fit(text, heard, parts, length), talks = parts.reduce((n, p) => n + p[1] - p[0], 0);
   if (!parts.length) throw new Error('No voice found to put the script on.');
-  scriptNote = ` Your script has ${r.total} words: ${r.matched} were matched to the voice` + (r.matched < r.total ? ', the rest were placed by its pauses.' : '.') + (r.matched < r.total / 2 ? ' Few words were matched, so check that the script follows what is said, in the same order.' : '');
+  scriptNote = ` Your script has ${r.total} words: ${r.matched} were matched to the voice` + (r.matched < r.total ? ', the rest were placed by its pauses.' : '.') + (r.total < talks * 0.9 ? ` That is few words for ${Math.round(talks)} seconds of talking, so check that it has all that is said.` : r.matched < r.total / 2 ? ' Few words were matched, so check that the script follows what is said, in the same order.' : '');
   return r.words.map(w => w.t.length > 1 && /^\*|\*[.,!?।]*$/.test(w.t) ? Object.assign({}, w, { t: w.t.replace(/\*/g, ''), k: true }) : w); // *this* is a key word
 }
 
@@ -131,7 +158,9 @@ function outFolder(info, name = 'Captions') {
   fs.mkdirSync(dir, { recursive: true });
   return dir;
 }
-const stampName = what => { const d = new Date(), p = n => String(n).padStart(2, '0'); return `${what} ${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}-${p(d.getMinutes())}-${p(d.getSeconds())}`; };
+// A new name each time, so nothing lands on top of a file that is on the timeline
+const fresh = (dir, name, end) => { const at = path.join(dir, stampName(name)); let n = 1; while (fs.existsSync(at + (n > 1 ? ` ${n}` : '') + end)) n++; return at + (n > 1 ? ` ${n}` : '') + end; };
+const stampName = what => { const d = new Date(), p = n => String(n).padStart(2, '0'); return `${what.replace(/[\\/:*?"<>|]/g, '')} ${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}-${p(d.getMinutes())}-${p(d.getSeconds())}`; };
 
 
 // Draws frames f0..f1 and writes ProRes 4444, which keeps the see-through background and opens in both apps.
@@ -163,7 +192,7 @@ async function writeClip(info, file, f0, f1, paint, label, solid) {
 
 // ---------- changing a clip later ----------
 // Each clip has the settings it was made from in a file beside it. "Change clip" opens them again, and "Update clip" puts a new clip in the place of the old one.
-const TOOLS = { main: 'Captions', reel: 'Reel Editor', auto: 'Auto Edit', fx: 'Transitions', effects: 'Effects', graphics: 'Graphics', carousel: 'Carousel', cutout: 'Cutout', shapes: 'Glass', grade: 'Colour' };
+const TOOLS = { main: 'Captions', reel: 'Reel Editor', auto: 'Auto Edit', fx: 'Transitions', effects: 'Effects', graphics: 'Graphics', library: 'Sounds & photos', carousel: 'Carousel', cutout: 'Cutout', shapes: 'Glass', grade: 'Colour', tools: 'Toolbox' };
 const TOOL = path.basename(location.pathname, '.html').replace('index', 'main'), beside = file => file.replace(/\.mov$/i, '.json');
 let change = null, snapshot = null, snapped = null; // change: the clip being changed, { file, at, from, length, uses }. Times are seconds; at is where its first frame is now, from where it was when it was made
 // get() gives the panel's settings, put(settings) sets the panel to them and may return a note

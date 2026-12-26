@@ -23,38 +23,40 @@ vec3 blend(int k, vec3 b, vec3 c) {
     'ADBE Tint': 'c = mix(c, mix(v[1].rgb, v[2].rgb, luma(c)), v[3].x / 100.);',
     'ADBE Tritone': 'float l = luma(c); vec3 k = l < .5 ? mix(v[3].rgb, v[2].rgb, l * 2.) : mix(v[2].rgb, v[1].rgb, l * 2. - 1.); c = mix(k, c, v[4].x / 100.);',
     'ADBE Invert': 'c = mix(1. - c, c, v[2].x / 100.);',
-    'ADBE Exposure2': 'bool flat_ = v[22].x > .5; if (!flat_) c = pow(c, vec3(2.2)); c = pow(max(c * exp2(v[3].x) + v[4].x, 0.), vec3(1. / v[5].x)); if (!flat_) c = pow(c, vec3(1. / 2.2));',
-    'ADBE Brightness & Contrast 2': 'c = (c + v[1].x / 255. - .5) * (1. + v[2].x / 100.) + .5;',
+    'ADBE Exposure2': 'bool flat_ = v[22].x > .5; if (!flat_) c = pow(c, vec3(2.4)); c = pow(max(c * exp2(v[3].x) + v[4].x, 0.), vec3(1. / v[5].x)); if (!flat_) c = pow(c, vec3(1. / 2.4));',
+    'ADBE Brightness & Contrast 2': 'float k = v[2].x / 100.; c = (c + v[1].x / 255. - .5) * (k > 0. ? 1. / (1. - min(k, .99)) : 1. + k) + .5;',
     'ADBE Color Balance (HLS)': `float hi = max(c.r, max(c.g, c.b)), lo = min(c.r, min(c.g, c.b)), l = (hi + lo) / 2., d = hi - lo, s = d < 1e-5 ? 0. : d / (1. - abs(2. * l - 1.) + 1e-5), h = 0.;
       if (d > 1e-5) h = hi == c.r ? mod((c.g - c.b) / d, 6.) : hi == c.g ? (c.b - c.r) / d + 2. : (c.r - c.g) / d + 4.;
       h = mod(h / 6. + v[1].x / 360., 1.); float ks = v[3].x / 100., kl = v[2].x / 100.; s = clamp(s * (1. + ks), 0., 1.); l = kl < 0. ? l * (1. + kl) : l + (1. - l) * kl;
       vec3 k = clamp(abs(mod(h * 6. + vec3(0, 4, 2), 6.) - 3.) - 1., 0., 1.); c = l + s * (k - .5) * (1. - abs(2. * l - 1.));`,
+    'ADBE Vibrance': 'c += (c - luma(c)) * v[2].x / 100.;',
     'ADBE Solid Composite': 'float k = v[1].x / 100.; c = c * k + v[2].rgb * v[3].x / 100. * (1. - k);', // the colour lies behind the picture
     'ADBE Noise2': 'vec3 q = vec3(floor(p), floor(time * 24.)); vec3 n = v[2].x > .5 ? vec3(hash(q), hash(q + 71.), hash(q + 143.)) : vec3(hash(q)); c += (n - .5) * v[1].x / 100.;',
-    'ADBE Posterize': 'c = floor(c * (v[1].x - 1.) + .5) / (v[1].x - 1.);',
+    'ADBE Posterize': 'c = min(floor(c * v[1].x), v[1].x - 1.) / (v[1].x - 1.);',
     'ADBE Shift Channels': 'vec3 k = c; for (int i = 0; i < 3; i++) { float w = v[i + 2].x; c[i] = w < 2.5 ? k.r : w < 3.5 ? k.g : w < 4.5 ? k.b : w < 5.5 ? luma(k) : w < 9.5 ? 1. : 0.; }',
     'ADBE Ramp': 'vec2 d = v[3].xy - v[1].xy; float k = v[5].x < 1.5 ? dot(p - v[1].xy, d) / max(dot(d, d), 1e-3) : length(p - v[1].xy) / max(length(d), 1e-3); c = mix(mix(v[2].rgb, v[4].rgb, clamp(k, 0., 1.)), c, v[7].x / 100.);',
     'ADBE 4ColorGradient': `vec4 d; for (int i = 0; i < 4; i++) { vec2 q = p - v[i * 2 + 1].xy; d[i] = dot(q, q) + 900.; } d /= min(min(d.x, d.y), min(d.z, d.w)); vec4 w = pow(d, vec4(-100. / max(v[9].x, 1.))); w /= dot(w, vec4(1));
       vec3 g = v[2].rgb * w.x + v[4].rgb * w.y + v[6].rgb * w.z + v[8].rgb * w.w; float m = v[14].x; int k = m > 7.5 ? 8 : m > 6.5 ? 5 : m > 5.5 ? 3 : m > 4.5 ? 4 : m > 3.5 ? 1 : 0; c = m < 1.5 ? g : mix(c, blend(k, c, g), v[13].x / 100.);`,
-    'CC Light Sweep': 'float a = radians(v[2].x), k = clamp(1. - abs(dot(p - v[1].xy, vec2(cos(a), sin(a)))) / max(v[4].x, 1.), 0., 1.); k = v[3].x < 1.5 ? k : v[3].x < 2.5 ? .5 - .5 * cos(3.14159 * k) : k * k; c += v[8].rgb * k * v[5].x / 100.;',
+    'CC Light Sweep': 'float a = radians(v[2].x), k = clamp(1. - abs(dot(p - v[1].xy, vec2(cos(a), sin(a)))) / max(v[4].x * 2., 1.), 0., 1.); k = v[3].x < 1.5 ? k : v[3].x < 2.5 ? .5 - .5 * cos(3.14159 * k) : k * k; c += v[8].rgb * k * v[5].x / 100.;',
   };
   // Effects that move or rebuild the picture. A is the picture, B a second one.
   const SPACE = {
     'ADBE Displacement Map': 'vec4 k = texture(B, p / R); vec2 d = (vec2(v[2].x > 10.5 ? .5 : k.r, v[4].x > 10.5 ? .5 : k.g) - .5) * 2. * vec2(v[3].x, v[5].x); o = at(p + d);',
-    'ADBE Turbulent Displace': 'vec2 q = p / max(v[3].x, 1.); float z = v[6].x / 360. + v[10].x * 17.; vec2 d = vec2(clouds(vec3(q, z)), clouds(vec3(q + 31.7, z + 5.))) * 2. - 1.; if (v[1].x > 9.5 && v[1].x < 10.5) d.y = 0.; if (v[1].x > 8.5 && v[1].x < 9.5) d.x = 0.; o = at(p + d * v[2].x / 100. * v[3].x);',
+    'ADBE Turbulent Displace': 'vec2 q = p / max(v[3].x * 2., 1.); float z = v[6].x / 360. + v[10].x * 17.; vec2 d = (v[5].x < 1.5 ? vec2(noise(vec3(q, z)), noise(vec3(q + 31.7, z + 5.))) : vec2(clouds(vec3(q, z)), clouds(vec3(q + 31.7, z + 5.)))) * 2. - 1.; if (v[1].x > 9.5 && v[1].x < 10.5) d.y = 0.; if (v[1].x > 8.5 && v[1].x < 9.5) d.x = 0.; o = at(p + d * v[2].x / 100. * v[3].x);',
     'ADBE Geometry2': 'float a = radians(-v[7].x); vec2 q = p - v[2].xy; q = vec2(q.x * cos(a) - q.y * sin(a), q.x * sin(a) + q.y * cos(a)) * 100. / max(v[3].x, .01) + v[1].xy; o = at(q);',
     'ADBE Mosaic': 'vec2 n = max(R / vec2(v[1].x, v[2].x), 1.), q = floor(p / n) * n; vec4 s = vec4(0); for (int i = 0; i < 36; i++) s += at(q + n * (vec2(i % 6, i / 6) + .5) / 6.); o = s / 36.;',
-    'ADBE Wave Warp': 'float a = radians(v[4].x); vec2 k = vec2(sin(a), -cos(a)); float w = dot(p, k) / max(v[3].x, 1.) - time * v[5].x - v[7].x / 360., f = fract(w); f = v[1].x < 1.5 ? sin(w * 6.28319) : v[1].x < 2.5 ? (f < .5 ? 1. : -1.) : v[1].x < 7.5 ? 1. - 2. * f : hash(vec3(floor(w), 3, 9)) * 2. - 1.; o = at(p + vec2(-k.y, k.x) * f * v[2].x * .5);',
+    'ADBE Wave Warp': 'float a = radians(v[4].x); vec2 k = vec2(sin(a), -cos(a)); float w = dot(p, k) / max(v[3].x * 2., 1.) - time * v[5].x - v[7].x / 360.; o = at(p - vec2(-k.y, k.x) * v[2].x * (v[1].x < 1.5 ? sin(w * 6.28319) : fract(w) < .5 ? 1. : -1.));', // types 1 (sine) and 2 (square). Its width is half a wave
+
     'ADBE Find Edges': 'vec3 x = vec3(0), y = vec3(0); for (int i = -1; i < 2; i++) { float w = i == 0 ? 2. : 1., e = max(u * 1.5, 1.); x += w * (at(p + vec2(e, float(i) * e)).rgb - at(p + vec2(-e, float(i) * e)).rgb); y += w * (at(p + vec2(float(i) * e, e)).rgb - at(p + vec2(float(i) * e, -e)).rgb); } vec4 s = at(p); vec3 c = clamp(sqrt(x * x + y * y), 0., 1.); if (v[1].x < .5) c = 1. - c; o = vec4(mix(c, s.rgb, v[2].x / 100.) * s.a, s.a);',
     'ADBE Venetian Blinds': 'float a = radians(v[2].x), k = fract(dot(p - R / 2., vec2(cos(a), sin(a))) / max(v[3].x, 1.)); o = at(p) * smoothstep(0., v[4].x / max(v[3].x, 1.) + .02, k - v[1].x / 100. + .01);',
-    'ADBE Tile': 'vec2 t = max(R * vec2(v[2].x, v[3].x) / 100., 1.); o = at(v[1].xy + mod(p - v[1].xy + t / 2., t) - t / 2.);',
-    'ADBE Roughen Edges': 'vec4 s = at(p), b = texture(B, p / R); float n = clouds(vec3(p / (.24 * max(v[5].x, 1.)), v[9].x / 360. + v[14].x)), a = b.a + (n - .5) * 4. * min(b.a, 1. - b.a) * v[4].x; a = clamp((a - .5) * (2. + v[3].x * v[2].x * .14 + 2.) + .5, 0., 1.); vec3 c = s.a > .5 ? s.rgb / s.a : b.rgb / max(b.a, 1e-3); o = vec4(c * a, a);',
+    'ADBE Tile': 'vec2 t = max(R * vec2(v[2].x, v[3].x) / 100., 1.); o = at(mod(p - v[1].xy + t / 2., t) / t * R);',
+    'ADBE Roughen Edges': 'vec4 s = at(p); float n = clamp(clouds(vec3(p / (.000178 * sqrt(R.x * R.y) * max(v[5].x, 1.)), v[9].x / 360. + v[14].x)) * 1.8 - .4, 0., 1.), e = .06 / max(v[3].x, .1), a = min(s.a, smoothstep(-e, e, texture(B, p / R).a - .5 - max(.48 - e, 0.) * n * v[4].x)); o = s * (a / max(s.a, 1e-4));', // it only bites into the edge, and its grain follows the size of the whole layer
   };
   // Settings a recipe may leave out
   const USUAL = { 'ADBE Exposure2': { 5: 1 }, 'ADBE 4ColorGradient': { 9: 100, 13: 100, 14: 1 }, 'ADBE Geometry2': { 3: 100 }, 'ADBE Tint': { 3: 100 }, 'ADBE Solid Composite': { 1: 100, 3: 100 }, 'ADBE Roughen Edges': { 2: 8, 3: 1, 4: 1, 5: 100 }, 'ADBE Turbulent Displace': { 1: 1 } };
   const MAIN = 'void main() { vec2 p = gl_FragCoord.xy * R / Q; ';
   const COPY = MAIN + 'o = at(p); }';
-  const LAY = MAIN + 'vec4 s = at(p) * v[1].x; vec3 b = texture(B, p / R).rgb, c = s.a > 0. ? s.rgb / s.a : vec3(0); float k = texture(C, p / R).a, a = s.a * (v[2].x > .5 ? k : 1.); o = vec4(mix(b, blend(int(v[0].x + .5), b, clamp(c, 0., 1.)), a), 1); }';
+  const LAY = MAIN + 'vec4 s = at(p) * v[1].x; vec3 b = texture(B, p / R).rgb, c = s.a > 0. ? s.rgb / s.a : vec3(0); float k = texture(C, p / R).a, a = s.a * (v[2].x > .5 ? k : 1.); int m = int(v[0].x + .5); c = clamp(c, 0., 1.); o = vec4(m == 1 ? min(b + c * a, 1.) : mix(b, blend(m, b, c), a), 1); }';
   // The least cover that gives picture A over picture B, and full cover where C says so
   const LEAST = MAIN + 'vec3 c = at(p).rgb, b = texture(B, p / R).rgb, d = c - b; vec3 k = mix(-d / max(b, 1e-3), d / max(1. - b, 1e-3), step(0., d)); float a = clamp(max(max(k.r, max(k.g, k.b)), texture(C, p / R).a), 0., 1.); a = a < .012 ? 0. : a; o = vec4(clamp(c - b * (1. - a), 0., a), a); }';
 
@@ -105,10 +107,10 @@ vec3 blend(int k, vec3 b, vec3 c) {
     }
     function effect(t, name, set, maps) {
       const s = Object.assign({}, USUAL[name], set);
-      if (name === 'ADBE Gaussian Blur 2') { const k = s[1] * 0.3; return blur(t, s[2] === 3 ? 0 : k, s[2] === 2 ? 0 : k); }
+      if (name === 'ADBE Gaussian Blur 2') { const k = s[1] * 0.275; return blur(t, s[2] === 3 ? 0 : k, s[2] === 2 ? 0 : k); }
       if (COLOUR[name]) return run(MAIN + `vec4 own = at(p); vec3 c = own.a > 0. ? own.rgb / own.a : vec3(0); ${COLOUR[name]} o = vec4(clamp(c, 0., 1.) * own.a, own.a); }`, [t], s);
       if (!SPACE[name]) throw new Error('No drawing for ' + name);
-      return run(MAIN + SPACE[name] + ' }', [t, name === 'ADBE Displacement Map' ? maps[String(s[1]).replace('#', '')] : name === 'ADBE Roughen Edges' ? blur(t, s[2] * 0.14) : null], name === 'ADBE Displacement Map' ? Object.assign({}, s, { 1: 0 }) : s);
+      return run(MAIN + SPACE[name] + ' }', [t, name === 'ADBE Displacement Map' ? maps[String(s[1]).replace('#', '')] : name === 'ADBE Roughen Edges' ? blur(t, s[2] * 0.25) : null], name === 'ADBE Displacement Map' ? Object.assign({}, s, { 1: 0 }) : s);
     }
     // A picture, a canvas or { data, W, H } as RGBA bytes. Kept under its name until the next one.
     function load(name, from, key) {

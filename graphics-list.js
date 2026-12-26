@@ -1,7 +1,7 @@
 // Animated graphics on a see-through background. Each one draws inside its own box, which is then sized and placed in the frame.
 // draw(c): c.g canvas, c.w c.h box, c.t seconds, c.len length, c.v typed values, c.a c.b colours, c.font key of Styles.FONTS, c.card dark card on or off
 (function (root) {
-  const clamp = v => Math.max(0, Math.min(1, v)), lerp = (a, b, p) => a + (b - a) * p, TAU = Math.PI * 2;
+  const clamp = (v, lo = 0, hi = 1) => Math.max(lo, Math.min(hi, v)), lerp = (a, b, p) => a + (b - a) * p, TAU = Math.PI * 2;
   const out = p => 1 - Math.pow(1 - clamp(p), 3), back = p => { p = clamp(p) - 1; return 1 + 2.4 * p * p * p + 1.4 * p * p; }, both = p => { p = clamp(p); return p * p * (3 - 2 * p); };
   const rand = n => { const x = Math.sin(n * 127.1 + 11.7) * 43758.5453; return x - Math.floor(x); };
   const SOFT = '#9c9c9c', INK = '#191919', GRID = '#3a3a3a', DARK = ['#338ced', '#e76624', '#00a888', '#d28e05', '#e24d8b', '#0aac23', '#9887ef', '#eb6263']; // checked for colour-blind viewers, fixed order
@@ -117,7 +117,7 @@
     const h = size * 1.18, items = []; L.forEach(([r, rw], j) => { let x = (c.w - rw) / 2; const y = c.h / 2 + (j - (L.length - 1) / 2) * h; r.forEach(([word, ww]) => { if (byLetter && !isDev(word)) [...word].forEach((ch, q, all) => { const upto = wide(c, all.slice(0, q + 1).join(''), size), own = wide(c, ch, size); items.push({ s: ch, x: x + upto - own / 2, y, w: own, row: j }); }); else items.push({ s: word, x: x + ww / 2, y, w: ww, row: j }); x += ww + gap; }); });
     return { items, rows: L.map(([, rw], j) => ({ w: rw, y: c.h / 2 + (j - (L.length - 1) / 2) * h })), size };
   }
-  function fit(c, byLetter) { let size = 170, l; do { l = lay(c, c.v.title, size, byLetter); size *= 0.9; } while ((l.rows.length * size * 1.18 > c.h || l.rows.some(r => r.w > c.w - 20)) && size > 30); return l; }
+  function fit(c, byLetter, size = 170) { let l; do { l = lay(c, c.v.title, size, byLetter); size *= 0.9; } while ((l.rows.length * size * 1.18 > c.h || l.rows.some(r => r.w > c.w - 20)) && size > 30); return l; }
   // move(q, i, n, t) -> { dx, dy, sx, sy, r, a, blur, color, line }; q is seconds since this letter's turn
   const title = (step, move, o = {}) => c => { const l = fit(c, o.letters), g = c.g; if (o.under) o.under(c, l); l.items.forEach((u, i) => { const st = Math.min(step, c.len * 0.45 / l.items.length), q = c.t - 0.05 - i * st; if (q < 0 && !o.early) return; const m = Object.assign({ dx: 0, dy: 0, sx: 1, sy: 1, r: 0, a: 1, blur: 0 }, move(q, i, l.items.length, c)); if (m.a <= 0.003) return; g.save(); if (o.mask) { g.beginPath(); g.rect(0, u.y - l.size * 0.62, c.w, l.size * 1.22); g.clip(); } g.globalAlpha = clamp(m.a); if (m.blur > 0.3) g.filter = `blur(${(m.blur * c.k).toFixed(1)}px)`; g.translate(u.x + m.dx, u.y + m.dy); g.rotate(m.r); g.scale(m.sx, m.sy); if (o.paint) o.paint(c, u, l, m, i); else txt(c, u.s, 0, 0, l.size, { color: m.color, line: m.line }); g.restore(); }); if (o.over) o.over(c, l); };
   const typed = c => { const l = fit(c, true), n = Math.min(l.items.length, Math.floor(c.t / Math.min(0.06, c.len * 0.5 / l.items.length))); l.items.slice(0, n).forEach(u => txt(c, u.s, u.x, u.y, l.size)); const u = l.items[Math.max(0, n - 1)]; if (u && (n < l.items.length || Math.floor(c.t * 2.5) % 2)) box(c, (n ? u.x + u.w / 2 : u.x - u.w / 2) + 6, u.y - l.size * 0.45, 8, l.size * 0.9, 2, c.a); };
@@ -233,15 +233,39 @@
     PP('Map pin', pop.pin, { title: 'Kathmandu' }, { w: 800, h: 560, a: '#dc3c3d', ask: [['title', 'Place']] }),
     PP('Music player', pop.music, { title: 'Song name', sub: 'Artist' }, { h: 260, ask: [['title', 'Song'], ['sub', 'Artist']] }),
   ];
-  const start = i => ({ len: i.dur, size: i.size || 1, x: 0.5, y: i.y || 0.5, a: i.a, b: i.b, font: i.font || 'poppins', card: !!i.card, v: Object.assign({}, i.v) });
+  const start = i => ({ len: i.dur, size: i.size || 1, x: i.x || 0.5, y: i.y || 0.5, a: i.a, b: i.b, font: i.font || 'poppins', card: !!i.card, v: Object.assign({}, i.v) });
+  // ---------- pictures ----------
+  // need() gives something that takes a moment to load, or null until it is there. The preview keeps drawing, so it turns up by itself;
+  // before a clip is written, settle() draws the moments given to it until nothing is missing, and throws if something cannot be opened.
+  // shortcut: what was loaded stays until the panel closes, let go of the oldest if people work through hundreds in one go
+  const got = new Map(), coming = new Set(); let strict = false;
+  function need(key, load) {
+    const v = got.get(key); if (v instanceof Error) { if (strict) throw v; return null; } if (v !== undefined) return v; got.set(key, null);
+    const p = load().catch(e => e instanceof Error ? e : new Error('A picture could not be opened.')).then(x => { got.set(key, x); coming.delete(p); if (api.changed) api.changed(); }); coming.add(p); return null;
+  }
+  async function settle(paint) { for (let i = 0; i < 6; i++) { strict = true; try { paint(); } finally { strict = false; } if (!coming.size) return; await Promise.all(coming); } }
+  // A picture that fills a box with round corners. far: 1 fills it exactly, more zooms in; x and y: which part stays in view
+  function cover(c, pic, x, y, w, h, r = 0, { far = 1, fx = 0.5, fy = 0.5 } = {}) {
+    if (!pic || w <= 0 || h <= 0) return; const g = c.g, k = Math.max(w / pic.width, h / pic.height) * far, pw = pic.width * k, ph = pic.height * k; g.save(); rr(g, x, y, w, h, r); g.clip(); g.imageSmoothingQuality = 'high'; g.drawImage(pic, x + (w - pw) * fx, y + (h - ph) * fy, pw, ph); g.restore();
+  }
+  // The user's photo or video for one slot, or the sample picture until one is chosen. The panel says where pictures come from
+  const samples = {};
+  function photo(c, key, n = 0) {
+    const file = c.v[key]; if (file) { const p = api.picture && api.picture(file); if (p) return p; }
+    if (!samples[n]) { const s = samples[n] = document.createElement('canvas'); s.width = 720; s.height = 900; root.Scenes.show(s.getContext('2d'), 720, 900, {}, n % 2); } return samples[n];
+  }
+
+  // Where nobody has moved it, a graphic stays inside the frame: one that sits low in a tall video would be cut off in a wide one
+  const spot = (p, usual, size, all) => p === (usual || 0.5) && size < all * 0.94 ? clamp(p * all, size / 2 + all * 0.03, all * 0.97 - size / 2) : p * all;
   // One frame. The canvas must be empty and see-through; everything fades out over the last quarter second.
   function draw(g, W, H, item, t, o) {
-    const k = Math.min(W * 0.9 / item.w, H * 0.86 / item.h) * o.size, X = W * o.x, Y = H * o.y; g.clearRect(0, 0, W, H);
+    const k = Math.min(W * 0.9 / item.w, H * 0.86 / item.h) * o.size, X = spot(o.x, item.x, item.w * k, W), Y = spot(o.y, item.y, item.h * k, H); g.clearRect(0, 0, W, H);
     g.save(); g.translate(X - item.w * k / 2, Y - item.h * k / 2); g.scale(k, k);
     item.draw({ g, W, H, X, Y, k, w: item.w, h: item.h, t, len: o.len, grow: Math.min(1.8, o.len * 0.5), v: o.v, a: o.a, b: o.b, font: o.font, card: o.card, size: o.size }); g.restore();
     const q = clamp((o.len - t) / 0.25); if (q < 1) { g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.globalCompositeOperation = 'destination-in'; g.fillStyle = `rgba(0,0,0,${q})`; g.fillRect(0, 0, W, H); g.restore(); }
   }
-  const api = { LIST, draw, start, rows, format };
+  const kit = { clamp, lerp, out, back, both, rand, lines, rows, format, isDev, face, txt, wide, path, scaled, stroke, curve, box, lift, ink, X, need, cover, photo, rr, clear, card, head, tag, lay, fit, title, HUES: DARK }; // for the lists in other files
+  const api = { LIST, draw, start, rows, format, settle, need, kit };
   root.Graphics = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof window === 'undefined' ? {} : window);

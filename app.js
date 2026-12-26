@@ -1,29 +1,16 @@
 const { FONTS, PRESETS, LAYOUTS, LIGHTS, BOXES, MOTIONS } = Styles;
-const state = { words: [], preset: 0, over: {}, y: 0.7, roman: false, info: null };
+const state = { words: [], preset: 0, over: {}, y: 0.7, roman: false, info: null, logo: null };
 try { Object.assign(state, JSON.parse(localStorage.getItem('captions') || '{}')); } catch (e) { /* damaged save: start clean */ }
 if (!PRESETS[state.preset]) state.preset = 0;
 const save = () => { if (!change) localStorage.setItem('captions', JSON.stringify(state)); }; // your own words come back after changing a clip
 
 const SAMPLE = [['make', 0, 0.25], ['your', 0.25, 0.45], ['captions', 0.45, 1], ['pop', 1, 1.6]].map(([t, s, e]) => ({ t, s, e }));
-const style = () => Object.assign({}, PRESETS[state.preset], { y: state.y }, state.over);
+const style = () => Object.assign({}, PRESETS[state.preset], { y: state.y, logo: state.logo }, state.over);
 const shown = w => state.roman ? Object.assign({}, w, { t: Captions.roman(w.t) }) : w;
 const dressed = list => Director.dress(list, !!style().emoji, w => state.words.length ? state.words[w.i].t : w.t); // with their emoji
 let caps = [], renderer = null, at = 0, focusWord = -1;
 
 // ---------- listen ----------
-function mixArgs(info, wav) {
-  const args = ['-v', 'error', '-y'], chain = [];
-  info.clips.forEach((c, i) => {
-    args.push('-ss', String(Math.max(c.from, 0)), '-t', String((c.end - c.start) * c.speed), '-i', c.file);
-    const tempo = [];
-    let s = c.speed;
-    while (s < 0.5) { tempo.push('atempo=0.5'); s /= 0.5; }
-    if (Math.abs(s - 1) > 0.001) tempo.push('atempo=' + s);
-    chain.push(`[${i}:a:0]` + ['aresample=16000', 'aformat=channel_layouts=mono', ...tempo, `adelay=${Math.round(c.start * 1000)}`].join(',') + `[a${i}]`);
-  });
-  const all = info.clips.map((c, i) => `[a${i}]`).join('');
-  return [...args, '-filter_complex', `${chain.join(';')};${all}amix=inputs=${info.clips.length}:normalize=0[out]`, '-map', '[out]', '-ac', '1', '-ar', '16000', wav];
-}
 $('listen').onclick = async () => {
   await busy(listen);
   $('add').disabled = !state.words.length;
@@ -46,14 +33,31 @@ async function listen() {
   await run(tools.ffmpeg, mixArgs(info, wav));
   const heard = await hear(wav), words = withScript(Captions.tidy(heard.words), wav);
   heardNow = { words: heard.words, wav };
-  const unclear = heard.unclear ? ` ${heard.unclear} unclear parts were left out; "Best" accuracy may catch them.` : '';
-  if (!words.length) throw new Error('No speech found. Check that the voice track is not muted, or pick the language yourself.' + unclear);
+  if (!words.length) throw new Error('No speech found. Check that the voice track is not muted, or pick the language yourself.');
   state.words = words;
   state.info = info;
+  if (state.logo) state.logo.under = await bands();
   at = 0; focusWord = -1;
   rebuild(); drawList(); loadStill();
   tab('words');
-  say(`${words.length} words found. Check them, then add the captions.` + scriptNote + unclear + (info.skipped ? ` ${info.skipped} nested or offline clips were left out.` : ''));
+  say(`${words.length} words found. Check them, then add the captions.` + scriptNote + noWords(Script.missing(words, voiceIn(wav).parts)) + (info.skipped ? ` ${info.skipped} nested or offline clips were left out.` : ''));
+}
+
+// How light and how busy the picture is, for eight bands from top to bottom, twice a second. Only key frames are read, so it takes a moment.
+// shortcut: bands follow the clip, not its place in the frame, add clipsUnder if wide clips in tall videos get the wrong stroke
+async function bands() {
+  const rows = []; say('Looking at the picture behind the words', null);
+  try {
+    for (const [, file, ...n] of (await host('cpFootage()')).split('\n').slice(1).reverse().map(l => l.split('\t'))) { // bottom first, so a clip above takes its place
+      const [start, end, from] = n.map(Number); let k = Math.round(start * 2), row = null;
+      for await (const p of pictures(['-skip_frame', 'nokey', '-noaccurate_seek', '-ss', from, '-i', decodeURIComponent(file), '-t', end - start, '-an', '-vf', 'fps=2:start_time=0,scale=16:32:flags=area,format=gray'], 512)) {
+        const mean = [], spread = []; for (let b = 0; b < 8; b++) { const v = p.subarray(b * 64, b * 64 + 64), m = v.reduce((s, x) => s + x, 0) / 64; mean.push(+(m / 255).toFixed(2)); spread.push(+(Math.sqrt(v.reduce((s, x) => s + (x - m) ** 2, 0) / 64) / 255).toFixed(2)); }
+        rows[k++] = row = mean.concat(spread);
+      }
+      while (row && k < end * 2) rows[k++] = row; // after the last key frame
+    }
+  } catch (e) { if (stopped) throw e; } // then the words alone decide
+  return rows;
 }
 
 // ---------- captions and preview ----------
@@ -65,7 +69,7 @@ function rebuild() {
   $('preview').width = Math.round(W * k); $('preview').height = Math.round(H * k);
   renderer = Render.make(dressed(caps), st, $('preview').width, $('preview').height);
   clock = 0;
-  const key = st.fill[1] === '#111111' ? st.boxColor : st.fill[1], n = parseInt(key.slice(1), 16);
+  const key = st.logo ? st.logo.main : st.fill[1] === '#111111' ? st.boxColor : st.fill[1], n = parseInt(key.slice(1), 16);
   $('list').style.setProperty('--key', key);
   $('list').style.setProperty('--key-ink', ((n >> 16) * 0.3 + ((n >> 8) & 255) * 0.59 + (n & 255) * 0.11) > 120 ? '#000' : '#fff');
   $('where').textContent = sample ? 'Sample' : `${at + 1} of ${caps.length}`;
@@ -134,11 +138,13 @@ TABS.forEach((n, i) => {
 });
 
 // ---------- styles ----------
+let dye = () => {}; // shows every style in the logo's colours, or in its own again
 function buildWall() {
   const W = 320, H = 200, off = document.createElement('canvas'); off.width = W; off.height = H;
-  const looks = PRESETS.map(p => { const c = Captions.group(SAMPLE, p.max); c[c.length - 1].end = 2.1; return Render.make(c, Object.assign({}, p, { y: 0.5, size: p.size * (p.layout === 'poster' ? 0.8 : 1.1) }), W, H); });
+  const make = () => PRESETS.map(p => { const c = Captions.group(SAMPLE, p.max); c[c.length - 1].end = 2.1; return Render.make(c, Object.assign({}, p, { y: 0.5, size: p.size * (p.layout === 'poster' ? 0.8 : 1.1), logo: state.logo && Object.assign({}, state.logo, { under: null }) }), W, H); });
+  let looks = make(); dye = () => { looks = make(); redraw(); };
   const tiles = wall(PRESETS.map(p => p.name), (i, g, w, h, sec) => {
-    const p = PRESETS[i], r = looks[i], tint = p.fill[1] === '#111111' || p.fill[1] === '#ffffff' ? p.boxColor === '#ffffff' ? '#8a93a3' : p.boxColor : p.fill[1];
+    const p = PRESETS[i], r = looks[i], tint = state.logo ? '#8a93a3' : p.fill[1] === '#111111' || p.fill[1] === '#ffffff' ? p.boxColor === '#ffffff' ? '#8a93a3' : p.boxColor : p.fill[1];
     g.globalAlpha = 1; g.fillStyle = '#17181a'; g.fillRect(0, 0, W, H);
     g.globalAlpha = 0.2; g.fillStyle = tint; g.fillRect(0, 0, W, H); g.globalAlpha = 1;
     r.draw(off.getContext('2d'), r.ops(sec === null ? p.max === 1 ? 0.8 : p.max === 3 ? 0.9 : 1.7 : sec % 2.2)); g.drawImage(off, 0, 0);
@@ -173,7 +179,7 @@ function drawList() {
       f.setAttribute('aria-label', k === c.key ? 'Key word' : 'Word');
       const fit = () => { f.style.width = Math.max(2.4, [...f.value].length * 0.62 + 1.6) + 'em'; };
       fit(); f.oninput = fit;
-      f.onfocus = () => { focusWord = w.i; $('key').disabled = $('remove').disabled = false; if (ci !== at) go(ci); };
+      f.onfocus = () => { focusWord = w.i; $('key').disabled = $('remove').disabled = $('look').disabled = false; const l = state.words[w.i].look; $('look').value = l === undefined ? 'auto' : l; if (ci !== at) go(ci); };
       f.onkeydown = e => { if (e.key === 'Enter') f.blur(); };
       f.onchange = () => editWord(w.i, f.value.trim());
       box.append(f);
@@ -185,12 +191,12 @@ function drawList() {
 function editWord(i, text) {
   const w = state.words[i], parts = text.split(/\s+/).filter(Boolean), step = (w.e - w.s) / Math.max(parts.length, 1);
   // two words typed into one box share its time; an emptied box removes the word
-  state.words.splice(i, 1, ...parts.map((t, k) => ({ t, s: w.s + step * k, e: w.s + step * (k + 1), k: k === 0 ? w.k : undefined })));
+  state.words.splice(i, 1, ...parts.map((t, k) => ({ t, s: w.s + step * k, e: w.s + step * (k + 1), k: k === 0 ? w.k : undefined, look: w.look })));
   afterEdit();
 }
 function afterEdit() {
   const top = $('words').scrollTop;
-  focusWord = -1; $('key').disabled = $('remove').disabled = true;
+  focusWord = -1; $('key').disabled = $('remove').disabled = $('look').disabled = true;
   rebuild(); drawList(); $('words').scrollTop = top;
   $('add').disabled = !state.words.length;
 }
@@ -205,18 +211,30 @@ $('key').onclick = () => {
   afterEdit();
 };
 $('remove').onclick = () => { if (focusWord >= 0) editWord(focusWord, ''); };
+$('look').onchange = () => { const w = state.words[focusWord]; if (!w) return; if ($('look').value === 'auto') delete w.look; else w.look = $('look').value; rebuild(); };
 $('roman').checked = state.roman;
 $('roman').onchange = () => { state.roman = $('roman').checked; rebuild(); drawList(); };
 
 // ---------- colours ----------
 function drawColours() {
-  const st = style(), box = $('colours'), [effect, own] = Styles.EFFECT[st.light] || []; box.textContent = '';
-  const add = (label, value, put) => { const l = document.createElement('label'), c = document.createElement('input'); c.type = 'color'; c.value = value; c.oninput = () => { put(c.value); rebuild(); }; c.onchange = () => { drawColours(); drawAdjust(); }; l.append(c, label); box.append(l); };
+  const st = style(), box = $('colours'), [effect, own] = Styles.EFFECT[st.light] || [], L = state.logo; box.textContent = ''; $('for-look').hidden = !L;
+  const button = (text, work) => { const b = document.createElement('button'); b.textContent = text; b.onclick = work; box.append(b); };
+  const add = (label, value, put) => { const l = document.createElement('label'), c = document.createElement('input'); c.type = 'color'; c.value = value; c.oninput = () => { put(c.value); rebuild(); }; c.onchange = () => { drawAdjust(); if (L) dye(); }; l.append(c, label); box.append(l); };
+  if (L) {
+    [['main', 'Main'], ['second', 'Second'], ['edge', 'Stroke']].forEach(([k, n]) => add(n, L[k], v => { L[k] = v; })); add('Other words', st.other, v => { state.over.other = v; });
+    const s = document.createElement('select'); Object.entries({ '': 'Best for each word', blend: 'Gradient on all', plain: 'Plain on all', edge: 'Stroke on all' }).forEach(([v, n]) => s.add(new Option(n, v, false, v === (L.use || '')))); s.setAttribute('aria-label', 'Where the logo colours go'); s.onchange = () => { L.use = s.value; rebuild(); dye(); }; box.append(s);
+    button('Stop using my logo', () => { state.logo = null; rebuild(); drawAdjust(); dye(); }); return;
+  }
   add(st.follow ? 'Spoken word' : 'Key word', st.fill[1], v => { state.over.fill = Styles.tint(PRESETS[state.preset].fill, v); });
   if (st.layout !== 'one') add('Other words', st.other, v => { state.over.other = v; });
   if (st.box !== 'none' && st.box !== 'glass') add('Box', st.boxColor, v => { state.over.boxColor = v; });
   if (effect) add(effect, st.glow || own(st), v => { state.over.glow = v; });
-  if (['fill', 'other', 'boxColor', 'glow'].some(k => k in state.over)) { const b = document.createElement('button'); b.textContent = 'Undo colours'; b.onclick = () => { ['fill', 'other', 'boxColor', 'glow'].forEach(k => delete state.over[k]); rebuild(); drawColours(); drawAdjust(); }; box.append(b); }
+  if (['fill', 'other', 'boxColor', 'glow'].some(k => k in state.over)) button('Undo colours', () => { ['fill', 'other', 'boxColor', 'glow'].forEach(k => delete state.over[k]); rebuild(); drawAdjust(); });
+  button('Colours from my logo', () => busy(async () => {
+    const [file] = await ask('Choose your logo', 'Pictures:*.png;*.jpg;*.jpeg;*.webp;*.svg,All files:*.*', false); if (!file) return;
+    const p = await Logo.load(file); p.under = state.words.length && state.info ? await bands() : null; state.logo = p; rebuild(); drawAdjust(); dye();
+    say((p.mono ? 'Your logo is black, white or grey, so the captions use white, silver and black. ' : 'Your logo colours are on. ') + 'Main words get a gradient, numbers and names a plain colour, and short words a stroke. Words over a bright or busy picture get a stroke too.');
+  }));
 }
 
 // ---------- adjust ----------
@@ -249,8 +267,7 @@ function drawAdjust() {
   pick('Light', 'light', LIGHTS);
   pick('Box', 'box', BOXES);
   pick('Capitals', 'up', { '': 'As written', key: 'Key word', all: 'All words' });
-  color('Key word, top colour', s => s.fill[0], v => { state.over.fill = [v, style().fill[1]]; });
-  color('Key word, bottom colour', s => s.fill[1], v => { state.over.fill = [style().fill[0], v]; });
+  if (!st.logo) { color('Key word, top colour', s => s.fill[0], v => { state.over.fill = [v, style().fill[1]]; }); color('Key word, bottom colour', s => s.fill[1], v => { state.over.fill = [style().fill[0], v]; }); }
   const reset = document.createElement('button');
   reset.textContent = `Reset to ${PRESETS[state.preset].name}`;
   reset.onclick = () => { state.over = {}; state.y = 0.7; rebuild(); drawAdjust(); drawList(); };
@@ -318,9 +335,9 @@ $('add').onclick = () => busy(async () => {
 });
 
 changeable(() => Object.assign({}, state, { preset: PRESETS[state.preset].name }), async s => {
-  Object.assign(state, s, { preset: named(PRESETS, s.preset), info: change ? await readTimeline() : s.info });
+  Object.assign(state, { logo: null }, s, { preset: named(PRESETS, s.preset), info: change ? await readTimeline() : s.info });
   at = 0; focusWord = -1; still = null; stillFor = ''; $('roman').checked = state.roman; [...$('wall').children].forEach((b, i) => b.setAttribute('aria-pressed', i === state.preset));
-  rebuild(); drawAdjust(); drawList();
+  rebuild(); drawAdjust(); drawList(); dye();
 });
 
 // ---------- start ----------

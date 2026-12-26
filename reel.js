@@ -57,7 +57,8 @@ $('open').onclick = () => busy(async () => { const [f] = await ask('Choose the t
 $('script').value = localStorage.getItem('script') || ''; $('script').oninput = () => { localStorage.setItem('script', $('script').value); if (words) forget(); };
 $('model').onchange = () => { $('spoken').hidden = $('model').value === 'none'; if (words) forget(); }; $('language').onchange = () => { if (words) forget(); };
 $('shape').onchange = () => { const { W, H } = size(); $('preview').width = Math.round(960 * Math.min(1, W / H)); $('preview').height = Math.round($('preview').width * H / W); if (words) arrange(); };
-$('behind').onchange = $('ending').onchange = () => { if (words) { stillPicture(); arrange(); } };
+$('pauses').value = kept.pauses || 'cut'; $('pauses').addEventListener('change', () => { kept.pauses = $('pauses').value; keep(); });
+$('behind').onchange = $('ending').onchange = $('pauses').onchange = () => { if (words) { stillPicture(); arrange(); } };
 $('add-media').onclick = () => busy(async () => {
   for (const file of await ask('Choose pictures and videos', 'Pictures and videos:*.png;*.jpg;*.jpeg;*.webp;*.bmp;*.mp4;*.mov;*.m4v;*.mkv;*.webm,All files:*.*', true)) if (!media.some(m => m.path === file)) { const m = await mediaFrames(file, FPS, 720); try { media.push({ path: file, name: path.basename(file), pic: toCanvas(await m.at(0)) }); } finally { m.close(); } }
   listMedia(); if (words) arrange();
@@ -65,7 +66,8 @@ $('add-media').onclick = () => busy(async () => {
 function listMedia() { const box = $('clips'); box.textContent = ''; media.forEach((m, i) => box.append(el('li', {}, el('span', { textContent: m.name }), el('button', { textContent: 'Remove', ariaLabel: 'Remove ' + m.name, onclick: () => { media.splice(i, 1); listMedia(); if (words) arrange(); } })))); }
 Object.entries(FIELDS).forEach(([k, name]) => { const n = el('input', { type: 'text', value: kept.brand[k] || '', maxLength: 60 }); n.oninput = () => { kept.brand[k] = n.value; keep(); }; n.onchange = () => { if (words) { stillPicture(); arrange(); } }; $('brand').append(el('label', {}, name, n)); });
 const picture = file => new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => no(new Error('This logo could not be read: ' + path.basename(file))); i.src = 'file:///' + encodeURI(file.replace(/\\/g, '/')).replace(/#/g, '%23'); });
-async function loadLogo(file) { logo = file ? await picture(file) : null; kept.brand.logo = file || ''; keep(); $('logo').textContent = file ? `Remove the logo (${path.basename(file)})` : 'Choose a logo'; }
+async function loadLogo(file) { logo = file ? await picture(file) : null; kept.brand.logo = file || ''; keep(); $('logo').textContent = file ? `Remove the logo (${path.basename(file)})` : 'Choose a logo'; $('logo-colours').hidden = !file; }
+$('logo-colours').onclick = () => busy(async () => { const p = await Logo.load(kept.brand.logo); kept.colours[look.name] = Object.assign({}, kept.colours[look.name], { a: Logo.light(p.main, 0.62), b: Logo.light(p.second, 0.62) }); keep(); choose(now); say(`${look.name} now uses your logo's colours. Change them under the preview if you want.`); });
 $('logo').onclick = () => busy(async () => { await loadLogo(logo ? '' : (await ask('Choose your logo', 'Pictures:*.png;*.jpg;*.jpeg;*.webp;*.svg,All files:*.*', false))[0]); if (words) arrange(); });
 [['', 'No music'], ['look', 'Match the style'], ...BEDS.map(b => [b.file, b.name]), ['own', 'My own song']].forEach(([v, n]) => $('music').add(new Option(n, v))); $('music').value = 'look';
 $('music').onchange = () => { if ($('music').value !== 'own') return; busy(async () => { const [f] = await ask('Choose a song', 'Songs:*.mp3;*.wav;*.m4a;*.aac;*.flac;*.ogg,All files:*.*', false); if (f) { own = f; $('music').options[$('music').options.length - 1].textContent = path.basename(f); } else if (!own) $('music').value = 'look'; }); };
@@ -113,7 +115,7 @@ async function prepare() {
 function arrange() { // shots, phrases and graphics for the chosen style
   const L = look, t = { kind: 'Talking', calm: true, cuts: L.cuts, zoom: L.zoom.map(z => z * 1.008), // a thin black line at the edge of some videos stays outside
     push: L.push, max: L.hold || 3, look: L.grade, strength: L.strength }, b = brand();
-  plan = Auto.talk(t, clips, Director.phrases(words, L), { fps: FPS, length: 36000 }); if (!plan.shots.length) throw new Error('No words were found in this video.');
+  plan = Auto.talk(t, clips, Director.phrases(words, L), { fps: FPS, length: 36000, keep: $('pauses').value === 'keep' }); if (!plan.shots.length) throw new Error('No words were found in this video.');
   end = undefined;
   if ($('ending').checked && (b.name || b.logo || b.lines.some(Boolean))) { const last = plan.shots[plan.shots.length - 1], frames = Math.round(4.2 * FPS); end = plan.total / FPS; plan.shots.push(Object.assign({}, last, { from: plan.total, frames, at: Math.max(0, last.at + last.span - 0.12), span: 1 / FPS, map: new Array(frames).fill(0), push: 0, words: [], hold: true })); plan.total += frames; }
   rows = Director.plan(plan.shots.flatMap(s => s.words), L, { media, fps: FPS }); const wish = r => wishes.get(r.words[0].id) || {};
@@ -154,10 +156,10 @@ function listRows() {
     const what = Director.what(r); graphic.value = r.graphic && r.graphic.kind === 'icons' ? 'icons' : what;
     const change = (work, wish) => () => { work(); if (wish) wishes.set(r.words[0].id, Object.assign({}, wishes.get(r.words[0].id), wish())); if (!people()) Director.plain(rows, look); stillPicture(); remake(); if (r.style !== style.value || rows.some(x => x.graphic && x.graphic.kind === 'list')) listRows(); pick(i); };
     text.onchange = change(() => rewrite(r, text.value)); style.onchange = change(() => { r.style = style.value; }, () => ({ style: style.value })); graphic.onchange = () => { change(() => Director.give(rows, i, graphic.value, media), () => ({ graphic: Director.what(r) }))(); listRows(); pick(i); };
-    if (r.graphic && r.graphic.kind === 'icons') { const n = el('input', { className: 'icon', type: 'text', value: r.graphic.icon.replace('brand:', ''), ariaLabel: 'Icon' }); n.setAttribute('list', 'icons'); n.onchange = change(() => { const k = n.value.trim().toLowerCase(); if (Icons.LINE[k]) r.graphic.icon = k; else if (Icons.BRAND[k]) r.graphic.icon = 'brand:' + k; else n.value = r.graphic.icon.replace('brand:', ''); }, () => ({ graphic: Director.what(r) })); line.append(n); }
+    if (r.graphic && r.graphic.kind === 'icons') { const n = el('input', { className: 'icon', type: 'text', value: r.graphic.icon.replace('brand:', ''), ariaLabel: 'Icon' }); n.setAttribute('list', 'icons'); n.onchange = change(() => { const b = Icons.logo(n.value), k = Icons.find(n.value); if (b) r.graphic.icon = 'brand:' + b.toLowerCase(); else if (k) r.graphic.icon = k; n.value = r.graphic.icon.replace('brand:', ''); }, () => ({ graphic: Director.what(r) })); line.append(n); }
     line.onfocusin = () => { if (at !== i) pick(i); }; box.append(line);
   });
-  if (!$('icons')) document.body.append(el('datalist', { id: 'icons' }, ...Object.keys(Icons.BRAND).concat(Object.keys(Icons.LINE)).map(n => new Option(n, n))));
+  if (!$('icons')) document.body.append(el('datalist', { id: 'icons' }, ...Icons.logos().concat(Icons.names()).map(n => new Option(n, n))));
 }
 let ids = 1e6;
 function rewrite(r, text) { // the user's own wording for one phrase; it keeps its place in time
@@ -245,11 +247,12 @@ async function make() {
   const shots = await draw(info, plan, dir), over = await moments(info, dir, shots), top = await badge(info, dir), audio = await score(dir), done = await finish(info, plan, dir, shots, [over, top].filter(t => t.length), audio, 'limit=0.84:level=disabled');
   Object.assign(made, { shots, over: over.concat(top), audio, video: done.out }); $('result').src = 'file:///' + done.small.replace(/\\/g, '/'); $('result').hidden = false; $('preview').hidden = true; $('add').hidden = false;
   const unused = media.filter(m => !rows.some(r => r.graphic && r.graphic.media === m)).length, note = clips.map(c => c.note).find(Boolean);
-  say(`Done: ${(plan.total / FPS).toFixed(1)} seconds, ${shots.length} shots, ${over.length} moments with words or graphics.${scriptNote}${$('behind').checked && note ? ' No person was found, so all words are in front.' : ''}${unused ? ` ${unused} of your pictures did not fit.` : ''}`);
+  say(`Done: ${(plan.total / FPS).toFixed(1)} seconds, ${shots.length} shots, ${over.length} moments with words or graphics.${told()}${scriptNote}${$('behind').checked && note ? ' No person was found, so all words are in front.' : ''}${unused ? ` ${unused} of your pictures did not fit.` : ''}`);
   $('result').play().catch(() => {});
 }
+const told = () => whole(words, end === undefined ? plan.total / FPS : end);
 const press = work => busy(async () => { working = true; try { await work(); } finally { working = false; } });
-$('plan').onclick = () => press(async () => { stillPicture(); words = null; await prepare(); arrange(); tab('list'); say(`${rows.length} phrases planned.${scriptNote} Click a time to see it on your video, change what you like, then press Make the edit.`); });
+$('plan').onclick = () => press(async () => { stillPicture(); words = null; await prepare(); arrange(); tab('list'); say(`${rows.length} phrases planned, ${(plan.total / FPS).toFixed(1)} seconds.${told()}${scriptNote} Click a time to see it on your video, change what you like, then press Make the edit.`); });
 $('make').onclick = () => press(make);
 $('add').onclick = () => busy(async () => {
   say('Building the timeline', null); const { info } = made;

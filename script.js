@@ -9,6 +9,22 @@
     return parts.filter(p => p[1] - p[0] > 0.06); // shorter than that is a click or a knock
   }
 
+  // The parts of a voice that no word covers, because they were not understood or are not in the script. A short sound that touches no word is a breath or a knock.
+  // um(word): a word that is going to be cut, so a short sound beside it goes too
+  function unheard(words, voice, um = () => false) {
+    const out = [];
+    voice.forEach(([a, b]) => {
+      let at = a, left = 0; const add = (to, right) => { if (to - at >= 0.4 || (to - at > 0.04 && left + right > 0 && left >= 0 && right >= 0)) out.push({ s: at, e: to }); };
+      words.filter(w => w.e > a && w.s < b).forEach(w => { const side = um(w) ? -1 : 1; add(w.s, side); if (w.e > at) { at = w.e; left = side; } }); add(b, 0);
+    });
+    return out;
+  }
+  // The longer ones of those, as [start, end], to tell the user about
+  function missing(words, voice) {
+    const out = []; unheard(words, voice).forEach(p => { const q = out[out.length - 1]; if (q && p.s - q[1] < 1 && !words.some(w => w.s > q[1] - 0.05 && w.s < p.s)) q[1] = p.e; else out.push([p.s, p.e]); });
+    return out.filter(p => p[1] - p[0] >= 1.5);
+  }
+
   const plain = t => root.Captions.roman(t).toLowerCase().normalize('NFD').replace(/[^\p{L}\p{N}]/gu, '').replace(/aa/g, 'a').replace(/ee/g, 'i').replace(/oo/g, 'u').replace(/(.)\1+/g, '$1');
   function alike(a, b) { // 0 to 1, by the letters that have to change
     if (a === b) return 1; if (!a || !b) return 0;
@@ -66,7 +82,7 @@
     return { words: root.Captions.tidy(out.flatMap(apart)), matched: link.length, total: mine.length };
   }
 
-  const api = { voiced, fit, pairs, split, spoken, EMOJI };
+  const api = { voiced, unheard, missing, fit, pairs, split, spoken, EMOJI };
   root.Script = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof window === 'undefined' ? { Captions: require('./captions.js') } : window);

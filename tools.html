@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>Toolbox</title>
+<link rel="stylesheet" href="panel.css">
+<body>
+<p id="what"><span aria-live="polite">Select a clip, or put the playhead on one.</span><small id="saved"></small></p>
+<main>
+  <div class="pane"><div id="tools">
+    <section>
+      <h2>Position and size</h2>
+      <div class="nums">
+        <label for="x">Position</label><div><input type="number" id="x" aria-label="Position across, in pixels"><input type="number" id="y" aria-label="Position down, in pixels"></div><button data-key="place"></button>
+        <label for="size">Size %</label><div><input type="number" id="size" min="0" max="10000"></div><button data-key="size"></button>
+        <label for="turn">Rotation °</label><div><input type="number" id="turn"></div><button data-key="turn"></button>
+        <label for="see">Opacity %</label><div><input type="number" id="see" min="0" max="100"></div><button data-key="see"></button>
+      </div>
+      <div class="row"><label title="When this is on, every number you type becomes a keyframe at the playhead"><input type="checkbox" id="keyed"> Add keyframes</label><button data-act="reset" title="Back to the middle, 100%, no rotation, full opacity. Its keyframes go away.">Reset</button></div>
+    </section>
+
+    <section>
+      <h2>Anchor and place</h2>
+      <div class="row pads">
+        <div><p>Anchor point</p><div id="anchor" class="nine" role="group" aria-label="Anchor point"></div></div>
+        <div><p>Line up in the frame</p><div id="align" class="nine" role="group" aria-label="Line up in the frame"></div></div>
+      </div>
+      <div class="row">
+        <button data-act="fit" data-with='{"fill":false}' title="The whole picture, as large as it fits">Fit</button><button data-act="fit" data-with='{"fill":true}' title="No empty edges">Fill</button>
+        <button data-act="flip" data-with='{"down":false}' title="Mirror left and right. Press again to turn it back.">Flip sideways</button><button data-act="flip" data-with='{"down":true}' title="Turn upside down. Press again to turn it back.">Flip over</button>
+      </div>
+    </section>
+
+    <section>
+      <h2>Time</h2>
+      <div class="row"><button data-act="stagger" data-with='{"step":"#step","down":false}' title="Each clip starts later than the one below it">Stagger up</button><button data-act="stagger" data-with='{"step":"#step","down":true}' title="Each clip starts later than the one above it">Stagger down</button><label><input type="number" id="step" min="0.04" max="60" step="0.1" value="1"> s apart</label></div>
+      <div class="row" role="group" aria-label="Speed"><span>Speed</span><button data-act="speed" data-with='{"rate":0.25,"push":"#push"}'>¼×</button><button data-act="speed" data-with='{"rate":0.5,"push":"#push"}'>½×</button><button data-act="speed" data-with='{"rate":1,"push":"#push"}'>1×</button><button data-act="speed" data-with='{"rate":2,"push":"#push"}'>2×</button><button data-act="speed" data-with='{"rate":4,"push":"#push"}'>4×</button><button data-act="speed" data-with='{"back":true}' title="Turns the direction round. Press again to turn it back.">Backwards</button></div>
+      <div class="row"><button id="freeze" title="The picture stops at the playhead, then goes on">Freeze frame</button><label>for <input type="number" id="hold" min="0.1" max="60" step="0.5" value="3"> s</label></div>
+      <label class="inline"><input type="checkbox" id="push" checked> Move what follows</label>
+      <div class="row"><button data-act="scenes" title="Cuts a finished video back into its shots">Cut at scene changes</button><button id="sync" title="Finds the same sound in two or more recordings and lines them up">Line up by sound</button></div>
+    </section>
+
+    <section class="on-PPRO">
+      <h2>Sound across a cut</h2>
+      <div class="row"><button data-act="split" data-with='{"lead":true,"frames":"#frames","which":"#which"}' title="You hear the next clip before you see it">J cut</button><button data-act="split" data-with='{"lead":false,"frames":"#frames","which":"#which"}' title="You still hear the last clip when the next one shows">L cut</button><label><input type="number" id="frames" min="1" max="120" value="12"> frames</label>
+      <select id="which" aria-label="Which cuts"><option value="near">Cut nearest the playhead</option><option value="chosen">Between the selected clips</option><option value="all">Every cut</option></select></div>
+    </section>
+
+    <section>
+      <h2 id="nests">Nests</h2>
+      <div class="row"><button data-act="nest" data-with='{"apart":false}'>Nest together</button><button data-act="nest" data-with='{"apart":true}' title="Every selected clip gets a nest of its own">Nest each</button><button data-act="unnest" title="The clips come back onto this timeline">Un-nest</button><button data-act="copy" title="Gives this nest a copy of its own, so changing it leaves the others alone">True copy</button></div>
+    </section>
+
+    <section>
+      <h2>New layer</h2>
+      <div class="row"><button id="text">Text</button><button data-act="layer" data-with='{"kind":"adjust","seconds":"#long"}' title="Effects on it change everything below">Adjustment</button><button id="colour">Colour</button><button data-act="layer" class="on-AEFT" data-with='{"kind":"null","seconds":"#long"}' title="An empty layer to hang others on">Null</button><button id="paste" title="Puts the picture you copied, or a copied picture file, at the playhead">Paste image</button></div>
+      <div class="row"><label>Colour <input type="color" id="tint" value="#ffffff"></label><label><input type="number" id="long" min="0.1" max="600" step="0.5" value="5"> s long</label></div>
+    </section>
+
+    <section>
+      <h2>Quick effects</h2>
+      <div id="fx" class="row"></div>
+    </section>
+
+    <section>
+      <h2>Your effects</h2>
+      <p class="empty" id="how">Set up effects on a clip once, keep them here, and put them on any clip with one press.</p>
+      <div id="mine" class="row"></div>
+      <form id="keep" class="row"><input type="text" id="name" placeholder="Name, for example Dreamy" aria-label="Name for these effects" maxlength="40"><button>Keep this clip's effects</button></form>
+      <button id="ffx" class="on-AEFT">Use an .ffx preset file</button>
+    </section>
+
+    <section>
+      <h2>Check the edit</h2>
+      <div class="row"><button id="check" class="main">Check now</button><button data-act="marks" title="Removes the markers this check added. Yours stay.">Clear markers</button></div>
+      <div id="found"><p class="empty">Looks for black gaps, single flash frames, missing files, and sound that stops too early or late.</p></div>
+    </section>
+
+    <section>
+      <h2>Another shape</h2>
+      <div class="row shapes"><button data-act="frame" data-with='{"w":9,"h":16}'><i style="width:9px;height:16px"></i>9:16</button><button data-act="frame" data-with='{"w":4,"h":5}'><i style="width:12px;height:15px"></i>4:5</button><button data-act="frame" data-with='{"w":1,"h":1}'><i style="width:14px;height:14px"></i>1:1</button><button data-act="frame" data-with='{"w":16,"h":9}'><i style="width:16px;height:9px"></i>16:9</button></div>
+      <p class="empty">Makes a copy in that shape. This one stays as it is.</p>
+    </section>
+
+    <section>
+      <h2>Project</h2>
+      <div class="row"><button data-act="tidy" title="Nothing is deleted">Put unused files in a folder</button><button data-act="purge" class="on-AEFT">Free memory</button></div>
+    </section>
+  </div></div>
+</main>
+<p id="status" role="status" hidden><span></span><progress max="1"></progress><button id="cancel">Cancel</button></p>
+<script src="common.js"></script>
+<script src="media.js"></script>
+<script src="timing.js"></script>
+<script src="tools.js"></script>
+</body>
+</html>

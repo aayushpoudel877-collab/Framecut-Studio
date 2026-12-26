@@ -1,5 +1,6 @@
 // Auto-edit without any app or page: find the beat, find the best moments, turn a template into a list of shots.
 (function (root) {
+  const unheard = (...a) => (root.Script || require('./script.js')).unheard(...a);
   const clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v)), mean = a => a.reduce((x, y) => x + y, 0) / (a.length || 1);
 
   // ---------- the beat ----------
@@ -135,10 +136,15 @@
     return finish(t, clips, shots, fps, total);
   }
 
-  // Talking: words are [{ t, s, e, clip }] with times inside their clip.
-  function talk(t, clips, words, { fps, length }) {
-    const parts = [], fill = /^(um+|uh+|erm+|hmm+|aa+|अँ+|उम्+)[,.…]*$/i;
-    words.filter(w => !fill.test(w.t.trim())).forEach(w => {
+  // Talking: words are [{ t, s, e, clip }] with times inside their clip. Only silence and "um" are cut. A voice without words stays in: clip.voice has the parts of the clip with a voice, as [start, end].
+  // keep: nothing at all is cut
+  function talk(t, clips, words, { fps, length, keep }) {
+    const parts = [], um = w => /^(um+|uh+|erm+|hmm+|aa+|अँ+|उम्+)[,.…]*$/i.test(w.t.trim());
+    const all = clips.flatMap((c, clip) => {
+      const mine = words.filter(w => w.clip === clip), said = mine.filter(w => !um(w)), rest = !c.voice ? [] : keep ? unheard(said, [[0, c.len]]) : unheard(mine, c.voice, um);
+      return said.concat(rest.flatMap(({ s, e }) => { const n = Math.ceil((e - s) / t.max), d = (e - s) / n; return Array.from({ length: n }, (_, i) => ({ t: '', mute: true, clip, s: s + i * d, e: s + (i + 1) * d, first: e - s < 1 ? false : undefined })); })).sort((a, b) => a.s - b.s);
+    });
+    all.forEach(w => {
       const p = parts[parts.length - 1], q = p && p.words[p.words.length - 1];
       if (p && p.clip === w.clip && w.s - q.e < 0.32 && (w.e - p.words[0].s <= t.max || w.first === false)) p.words.push(w); else parts.push({ clip: w.clip, words: [w] });
     });
@@ -148,7 +154,7 @@
       const a = p.words[0], z = p.words[p.words.length - 1], was = parts[n - 1], next = parts[n + 1];
       const before = was && was.clip === p.clip ? was.words[was.words.length - 1].e : 0, after = next && next.clip === p.clip ? next.words[0].s : clips[p.clip].len;
       const from = Math.max(0, a.s - clamp((a.s - before) / 2, 0, 0.09)), to = Math.min(clips[p.clip].len, z.e + clamp((after - z.e) / 2, 0, 0.14)), frames = Math.max(3, Math.round((to - from) * fps));
-      shots.push({ from: at, frames, clip: p.clip, at: from, span: frames / fps, map: Array.from({ length: frames }, (_, i) => i / frames), look: t.look, zoom: t.zoom[n % t.zoom.length], push: t.push, words: p.words.map(w => Object.assign({}, w, { s: at / fps + w.s - from, e: at / fps + w.e - from })) });
+      shots.push({ from: at, frames, clip: p.clip, at: from, span: frames / fps, map: Array.from({ length: frames }, (_, i) => i / frames), look: t.look, zoom: t.zoom[n % t.zoom.length], push: t.push, words: p.words.filter(w => !w.mute).map(w => Object.assign({}, w, { s: at / fps + w.s - from, e: at / fps + w.e - from })) });
       at += frames;
     });
     return finish(t, clips, shots, fps, at);
