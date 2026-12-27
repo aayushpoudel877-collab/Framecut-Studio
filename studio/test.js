@@ -1,0 +1,11 @@
+const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path')
+const mix=require('./mix'),C=require('../captions'),S=require('../styles')
+for(const file of ['editor.js','main.js','bridge.js'])new Function(fs.readFileSync(path.join(__dirname,file),'utf8'))
+assert.equal(mix([]).length,0)
+const c={audio:true,volume:.6,path:'test.mp4',from:1,start:2,length:3,speed:2,fade:.5}
+const args=mix([c,{...c,start:0}],1).join(' ')
+assert.match(args,/adelay=2000/);assert.match(args,/amix=inputs=2/);assert.match(args,/\[2:a:0\]/)
+assert.throws(()=>mix([{...c,speed:100}]))
+assert.ok(S.PRESETS.length>30)
+assert.ok(C.fromSrt('1\n00:00:00,000 --> 00:00:01,000\nHello world\n').length)
+console.log('Passed timeline mix, SRT and preset checks',S.PRESETS.length)
