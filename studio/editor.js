@@ -205,6 +205,32 @@ function timeline(){
       b.onlostpointercapture=()=>{b.onpointermove=null;time=moved?c.start:clamp(at(e),c.start,end(c)-.001);refresh()}
     }
   }
+  if(groups.length){
+    const row=el('div','Captions','row');line.append(row)
+    for(const g of groups){
+      const b=el('div',g.words.map(w=>w.t).join(' '),'clip subtitle')
+      b.style.left=g.start*z+'px';b.style.width=Math.max(3,(g.end-g.start)*z)+'px'
+      b.onpointerdown=e=>{
+        e.stopPropagation();stop();tab(true);seek(g.start+.001)
+        const fields=$('words').children
+        fields[g.words[0].i]?.scrollIntoView({block:'nearest'})
+        const x=e.clientX
+        b.setPointerCapture(e.pointerId)
+        b.onpointermove=ev=>b.style.transform='translateX('+(ev.clientX-x)+'px)'
+        b.onpointerup=ev=>{
+          const first=g.words[0].i,last=g.words.at(-1).i
+          const shift=clamp((ev.clientX-x)/z,(p.words[first-1]?.e??0)-p.words[first].s,(p.words[last+1]?.s??86400)-p.words[last].e)
+          if(Math.abs(shift)>.005){
+            remember()
+            for(let i=first;i<=last;i++){p.words[i].s+=shift;p.words[i].e+=shift}
+            time=g.start+shift+.001
+          }
+          refresh()
+        }
+      }
+      row.append(b)
+    }
+  }
   const head=el('div');head.id='head';line.append(head)
 }
 function inspect(){
@@ -230,7 +256,18 @@ function inspect(){
   field('start','Start (s)',0,86400)
   field('length','Duration (s)',step(),['video','audio'].includes(c.type)?(c.duration-c.from)/c.speed:86400)
   field('fade','Fade in/out (s)',0,c.length/2)
-  if(c.audio)field('volume','Volume ×',0,1)
+  if(c.audio){
+    field('volume','Volume ×',0,1)
+    if(c.type==='video'){
+      const detach=el('button','Detach audio')
+      detach.onclick=()=>{
+        remember()
+        const audio={...c,id:id(),lane:3,type:'audio'}
+        p.clips.push(audio);c.volume=0;selected=audio.id;refresh()
+      }
+      box.append(detach)
+    }
+  }
   if(['video','audio'].includes(c.type))field('speed','Speed ×',.25,4)
   if(c.type==='audio')return
   box.append(el('h3','Transform'))
@@ -239,6 +276,17 @@ function inspect(){
   if(c.type==='text')return
   field('cover','Fill frame')
   box.append(el('h3','Colour and effects'))
+  const looks=el('select');looks.className='wide'
+  looks.add(new Option('Apply a look…',''))
+  const presets={'Natural':[100,100,100,0,0],'Noir':[102,128,0,0,0],'Vivid':[105,111,137,0,0],'Faded':[115,82,77,-5,0],'Dream':[110,92,108,0,2],'Cool':[99,113,96,12,0]}
+  for(const name in presets)looks.add(new Option(name,name))
+  looks.onchange=()=>{
+    if(!looks.value)return
+    remember()
+    const [brightness,contrast,saturation,hue,blur]=presets[looks.value]
+    Object.assign(c,{brightness,contrast,saturation,hue,blur});refresh()
+  }
+  box.append(looks)
   field('brightness','Brightness',0,300);field('contrast','Contrast',0,300);field('saturation','Saturation',0,300)
   field('hue','Hue °',-180,180);field('blur','Blur',0,50)
 }
@@ -316,7 +364,7 @@ const actions={
     if(!Array.isArray(project.clips)||!Array.isArray(project.words)||!Styles.PRESETS[project.preset]||
        !['16:9','9:16','1:1','4:5'].includes(project.ratio)||!['720p','1080p','2160p'].includes(project.quality)||
        ![24,30,60].includes(project.fps)||project.clips.some(c=>!lanes[c.lane]||!['image','video','audio','text'].includes(c.type)||
-       !Number.isFinite(end(c))||end(c)>172800||c.length<=0||c.start<0||c.type!=='text'&&!media.some(a=>a.path===c.path&&a.type===c.type)))throw Error('Invalid project')
+       !Number.isFinite(end(c))||end(c)>172800||c.length<=0||c.start<0||c.type!=='text'&&!media.some(a=>a.path===c.path&&(a.type===c.type||c.type==='audio'&&a.audio))))throw Error('Invalid project')
     players.clear();bin.clear();$('bin').replaceChildren();media.forEach(addBin)
     p=project;time=0;selected=null;undo.length=redo.length=0;dirty=false;refresh()
   },
@@ -343,10 +391,17 @@ async function init(){
   }
   await Render.loadFonts();refresh()
   if(api.verify){
+    for(let i=0;i<Styles.PRESETS.length;i++){
+      const st=Styles.PRESETS[i]
+      const r=Render.make(Captions.group([{s:0,e:.8,t:'Hello'},{s:.8,e:1.3,t:'नेपाल'}],st.max),st,640,360)
+      r.draw(layer.getContext('2d'),r.ops(.25))
+    }
     p.ratio='16:9';p.quality='720p'
     const a=await api.sample();addBin(a);append(a);seek(.5);split()
     if(p.clips.length!==2)throw Error('Split failed')
     setWords([{s:0,e:.85,t:'नमस्ते'}])
+    const segments=await api.speech(p.clips,total(),'auto','script')
+    if(!Array.isArray(segments))throw Error('Voice analysis failed')
     await renderMovie()
     const proof=await api.proof()
     if(!proof.audio||proof.type!=='video'||Math.abs(proof.duration-1)>.1)throw Error('Invalid output')

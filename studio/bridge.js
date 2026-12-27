@@ -42,7 +42,7 @@ contextBridge.exposeInMainWorld('studio',{
     await run(ff,['-v','error','-f','lavfi','-i','color=c=red:s=320x180:r=30','-f','lavfi','-i','sine=frequency=440','-t','1','-c:v','libx264','-pix_fmt','yuv420p','-c:a','aac',file])
     return inspect(file)
   },
-  proof:async()=>{if(verify)return inspect(output)},
+  proof:async()=>{if(verify){const stats=await run(ff,['-v','error','-i',output,'-vf','select=eq(n\\,10),signalstats,metadata=print:file=-','-an','-f','null','-']);if(!(Number(stats.match(/YAVG=([\d.]+)/)?.[1])>40))throw Error('Cannot decode export');return inspect(output)}},
   async pick(){
     const files=await ipc.invoke('open',true,['mp4','mov','webm','m4v','mp3','wav','aac','m4a','ogg','flac','jpg','jpeg','webp','png','bmp'])
     return Promise.all(files.map(inspect))

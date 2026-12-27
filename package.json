@@ -54,6 +54,7 @@
       "perMachine": false,
       "createDesktopShortcut": true,
       "artifactName": "Framecut-Setup.exe"
-    }
+    },
+    "compression": "store"
   }
 }

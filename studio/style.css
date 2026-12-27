@@ -24,3 +24,4 @@ footer{justify-content:center}code{margin-left:14px}label{justify-content:space-
 #head{height:100%;background:#ff7864;width:2px;pointer-events:none;z-index:4}#head:before{content:'';position:absolute;left:-5px;border:6px solid transparent;border-top:11px solid #ff7864}
 dialog{border:1px solid #42464c;border-radius:12px;width:380px}dialog::backdrop{background:#0009}progress{width:100%;margin:14px 0;accent-color:var(--mint)}
 #words input{width:100%;margin:2px 0}#zoom{width:105px}#props h3{overflow-wrap:anywhere}nav button{flex:1;white-space:nowrap}
+.subtitle{background:#694923;border-color:#c58b40}.clip{max-width:none}.row{white-space:nowrap}

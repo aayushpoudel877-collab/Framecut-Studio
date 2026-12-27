@@ -17,8 +17,11 @@ app.whenReady().then(async()=>{
   })
   ipcMain.handle('save',async(_,ext)=>(await dialog.showSaveDialog(win,{defaultPath:'Untitled.'+ext,filters:[{name:ext,extensions:[ext]}]})).filePath)
   if(smoke){
+    const report=msg=>require('node:fs').appendFileSync(path.join(path.dirname(process.execPath),'debug.txt'),String(msg)+'\n')
+    win.webContents.on('preload-error',(_,file,e)=>report(e.stack))
+    win.webContents.on('console-message',(_,d)=>report(d.message))
     setTimeout(()=>app.exit(2),90000)
-    ipcMain.once('verified',(_,error)=>{if(error) console.error(error);app.exit(error?1:0)})
+    ipcMain.once('verified',(_,error)=>{require('node:fs').writeFileSync(path.join(path.dirname(process.execPath),'smoke.txt'),error||'PASS');app.exit(error?1:0)})
     win.webContents.on('console-message',(_,details)=>console.log(details.message))
   }
   await win.loadFile(path.join(__dirname,'index.html'))

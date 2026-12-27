@@ -8,7 +8,6 @@ permissions:
   contents: write
 jobs:
   build:
-    if: github.event_name == 'workflow_dispatch' || !contains(github.event.head_commit.message, 'Build and smoke-test')
     runs-on: windows-latest
     timeout-minutes: 25
     steps:
@@ -26,11 +25,14 @@ jobs:
         shell: pwsh
         run: |
           $process = Start-Process -FilePath './dist/win-unpacked/Framecut Studio.exe' -ArgumentList '--smoke-test' -PassThru -Wait
+          foreach ($log in 'debug.txt','smoke.txt') { if (Test-Path "./dist/win-unpacked/$log") { Get-Content "./dist/win-unpacked/$log" | Select-Object -Last 12 } }
+          if (!(Test-Path ./dist/win-unpacked/smoke.txt)) { throw "Smoke test did not finish" }
           if ($process.ExitCode -ne 0) { throw "Editor failed self-test" }
       - uses: actions/upload-artifact@v4
         with:
           name: Framecut-Windows
           path: dist/Framecut-Setup.exe
+          compression-level: 0
           if-no-files-found: error
       - name: Release tested installer
         env:
