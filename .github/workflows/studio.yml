@@ -1,0 +1,38 @@
+name: Windows installer
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['studio/**', 'package.json', '.github/workflows/studio.yml']
+permissions:
+  contents: write
+jobs:
+  build:
+    if: github.event_name == 'workflow_dispatch' || !contains(github.event.head_commit.message, 'Build and smoke-test')
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: astral-sh/setup-uv@v6
+      - name: Bundle local speech launcher
+        run: Copy-Item (Get-Command uv.exe).Source studio/uv.exe
+      - run: npm install --no-audit --no-fund
+      - run: npm test
+      - run: npm run dist
+      - name: Verify packaged editor
+        shell: pwsh
+        run: |
+          $process = Start-Process -FilePath './dist/win-unpacked/Framecut Studio.exe' -ArgumentList '--smoke-test' -PassThru -Wait
+          if ($process.ExitCode -ne 0) { throw "Editor failed self-test" }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Framecut-Windows
+          path: dist/Framecut-Setup.exe
+          if-no-files-found: error
+      - name: Release tested installer
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "studio-${{ github.run_number }}-${{ github.run_attempt }}" dist/Framecut-Setup.exe --title "Framecut Studio • Windows build ${{ github.run_number }}" --notes "Unsigned Windows x64 preview. Run Framecut-Setup.exe to install for your account."
